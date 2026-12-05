@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dominion-grok-core",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-03",
+  "workers_dev": true,
+  "ai": { "binding": "AI" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "dominion-grok-db", "migrations_dir": "./migrations" }
+  ],
+  "kv_namespaces": [
+    { "binding": "CACHE", "id": "REPLACE_AFTER_CREATING_KV_NAMESPACE" }
+  ],
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true }
+}
