@@ -1,0 +1,151 @@
+import type { MajorMarket, SolanaTokenMarket, SolanaTokenSafety } from "./market-data";
+export type RuntimeAgentStatus = "ready" | "waiting_for_data" | "blocked" | "disabled";
+export interface RuntimeAgent {
+  id: string;
+  name: string;
+  status: RuntimeAgentStatus;
+  summary: string;
+  metrics?: Record&lt;string, number | string | boolean | null&gt;;
+}
+export interface AgentRuntimeInput {
+  majors: MajorMarket[];
+  solana: SolanaTokenMarket[];
+  marketDataStale: boolean;
+  databaseConfigured: boolean;
+  openPaperPositions: number;
+  safetyChecks?: SolanaTokenSafety[];
+  approvedCandidatesCount: number;
+}
+export function evaluateAgents(input: AgentRuntimeInput): {
+  agents: RuntimeAgent[];
+  paperEntryGate: "OPEN" | "CLOSED";
+  reasons: string[];
+} {
+  const validPrices = input.solana.filter((token) =>
+    token.priceUsd !== null && token.priceUsd > 0
+  ).length;
+  const liquidityMeasured = input.solana.filter((token) =>
+    token.liquidityUsd !== null
+  ).length;
+  const safetyChecks = input.safetyChecks ?? [];
+  const holderChecksAvailable = safetyChecks.filter((item) => item.top10HolderPercent !== null).length;
+  const authorityChecksAvailable = safetyChecks.filter((item) =>
+    item.mintAuthorityRevoked !== null && item.freezeAuthorityRevoked !== null
+  ).length;
+  const btc = input.majors.find((market) => market.symbol === "BTC");
+  const reasons: string[] = [];
+  if (input.approvedCandidatesCount === 0) {
+    reasons.push("No Solana candidate currently passes every configured paper-entry check.");
+  }
+  if (input.approvedCandidatesCount > 0 && safetyChecks.length === 0) {
+    reasons.push("Safety evidence is not yet available for the approved candidate.");
+  }
+  const agents: RuntimeAgent[] = [
+    {
+      id: "scanner",
+      name: "Scanner Agent",
+      status: !input.marketDataStale && validPrices > 0 ? "ready" : "waiting_for_data",
+      summary: input.marketDataStale
+        ? "Market data is stale; new candidates must not be acted on."
+        : `Scanning ${input.solana.length} Solana token profiles; ${validPrices} have a usable price.`,
+      metrics: { candidates: input.solana.length, validPrices }
+    },
+    {
+      id: "copy-watch",
+      name: "Copy Activity Agent",
+      status: "waiting_for_data",
+      summary: "Waiting for a public Solana wallet-activity feed. The $100 observed-buy threshold is not treated as an automatic buy."
+    },
+    {
+      id: "holder-watch",
+      name: "Holder Watch Agent",
+      status: holderChecksAvailable > 0 ? "ready" : "waiting_for_data",
+      summary: holderChecksAvailable > 0
+        ? `RugCheck holder concentration data is available for ${holderChecksAvailable} token(s); the configured maximum threshold is still unset.`
+        : "Waiting for RugCheck holder concentration reports.",
+      metrics: { tokensWithHolderReports: holderChecksAvailable }
+    },
+    {
+      id: "liquidity",
+      name: "Liquidity Agent",
+      status: liquidityMeasured > 0 ? "ready" : "waiting_for_data",
+      summary: "Liquidity values are being collected. A minimum-liquidity gate must be configured before orders can pass.",
+      metrics: { tokensWithLiquidityData: liquidityMeasured }
+    },
+    {
+      id: "contract-safety",
+      name: "Contract Safety Agent",
+      status: authorityChecksAvailable > 0 ? "ready" : "waiting_for_data",
+      summary: authorityChecksAvailable > 0
+        ? `RugCheck authority reports are available for ${authorityChecksAvailable} token(s). A report is evidence, not a safety guarantee.`
+        : "Waiting for RugCheck mint and freeze authority reports.",
+      metrics: { tokensWithAuthorityReports: authorityChecksAvailable }
+    },
+    {
+      id: "sizer",
+      name: "Position Sizer Agent",
+      status: "ready",
+      summary: "Paper sizing rules are available: 5% standard and 8% strong signal. The 40% demonstration tier stays disabled.",
+      metrics: { standardPercent: 5, strongSignalPercent: 8, aggressiveTierEnabled: false }
+    },
+    {
+      id: "stop-loss",
+      name: "Exit Monitor Agent",
+      status: "ready",
+      summary: input.openPaperPositions > 0
+        ? "Paper positions are available for stop-loss monitoring."
+        : "Ready; there are no open paper positions yet.",
+      metrics: { openPaperPositions: input.openPaperPositions, demonstratedStopLossPercent: 20 }
+    },
+    {
+      id: "chief-market",
+      name: "Chief Market Agent",
+      status: btc?.change1hPercent !== null && btc?.change1hPercent !== undefined ? "ready" : "waiting_for_data",
+      summary: btc?.change1hPercent === null || btc?.change1hPercent === undefined
+        ? "Waiting for BTC one-hour change data."
+        : btc.change1hPercent &lt;= -2.5
+          ? `Risk-off: BTC is down ${btc.change1hPercent.toFixed(2)}% over one hour, crossing the 2.5% trigger.`
+          : `BTC one-hour change is ${btc.change1hPercent.toFixed(2)}%; no hourly risk-off trigger.`,
+      metrics: { btcChange1hPercent: btc?.change1hPercent ?? null, riskOffTriggerPercent: -2.5 }
+    },
+    {
+      id: "trend",
+      name: "Trend Agent",
+      status: input.solana.some((token) => token.change1hPercent !== null && token.change5mPercent !== null)
+        ? "ready" : "waiting_for_data",
+      summary: input.solana.some((token) => token.change1hPercent !== null && token.change5mPercent !== null)
+        ? "Short-interval 1h and 5m momentum data is available for candidate tokens."
+        : "Waiting for short-interval momentum data."
+    },
+    {
+      id: "validator",
+      name: "Signal Validator Agent",
+      status: input.approvedCandidatesCount > 0 ? "ready" : "blocked",
+      summary: input.approvedCandidatesCount > 0
+        ? `${input.approvedCandidatesCount} candidate(s) passed the deterministic paper-entry validator.`
+        : "No candidate passed all configured freshness, liquidity, holder, authority, RugCheck, BTC-risk and trend checks."
+    },
+    {
+      id: "paper-execution",
+      name: "Paper Execution Agent",
+      status: input.databaseConfigured && input.approvedCandidatesCount > 0 ? "ready" : "disabled",
+      summary: input.databaseConfigured && input.approvedCandidatesCount > 0
+        ? "Paper simulator is ready for validated simulated entries only. Real-money execution is not implemented."
+        : "Paper entries are waiting for a fully validated candidate and database. Real-money execution is not implemented."
+    },
+    {
+      id: "reporting",
+      name: "Reporting Agent",
+      status: input.databaseConfigured ? "ready" : "waiting_for_data",
+      summary: input.databaseConfigured
+        ? "D1 is connected for portfolio, trade and agent-event records."
+        : "Waiting for the D1 database binding."
+    }
+  ];
+  if (input.marketDataStale) reasons.unshift("One or more market-data sources are stale.");
+  return {
+    agents,
+    paperEntryGate: input.approvedCandidatesCount > 0 && !input.marketDataStale ? "OPEN" : "CLOSED",
+    reasons
+  };
+      }
