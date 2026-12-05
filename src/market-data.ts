@@ -1,0 +1,399 @@
+export interface CachedPayload {
+  data: T;
+  cachedAt: string;
+  stale: boolean;
+  source: string;
+}
+interface KrakenTicker {
+  c: [string, string];
+  h: [string, string];
+  l: [string, string];
+  o: string;
+  v: [string, string];
+}
+interface KrakenTickerResponse {
+  error: string[];
+  result: Record;
+}
+type KrakenCandle = [number, string, string, string, string, string, string, number];
+interface KrakenOhlcResponse {
+  error: string[];
+  result: Record | number>;
+}
+interface GeckoToken {
+  id: string;
+  type: string;
+  attributes?: {
+    name?: string;
+    symbol?: string;
+    address?: string;
+    image_url?: string;
+  };
+}
+interface GeckoPool {
+  id: string;
+  type: string;
+  attributes: {
+    name?: string;
+    address?: string;
+    fdv_usd?: string | null;
+    market_cap_usd?: string | null;
+    reserve_in_usd?: string | null;
+    pool_created_at?: string;
+    base_token_price_usd?: string;
+    quote_token_price_usd?: string;
+    volume_usd?: Record;
+    transactions?: Record;
+    price_change_percentage?: Record;
+  };
+  relationships?: {
+    base_token?: { data?: { id?: string } };
+    quote_token?: { data?: { id?: string } };
+    dex?: { data?: { id?: string } };
+  };
+}
+interface GeckoNewPoolsResponse {
+  data?: GeckoPool[];
+  included?: GeckoToken[];
+}
+export interface MajorMarket {
+  symbol: string;
+  pair: string;
+  priceUsd: number;
+  change1hPercent: number | null;
+  change24hPercent: number;
+  high24h: number | null;
+  low24h: number | null;
+  volume24hUsd: number;
+  marketCapUsd: number | null;
+  updatedAt: string;
+  source: "Kraken public spot API";
+}
+export interface SolanaTokenMarket {
+  chain: "solana";
+  address: string;
+  name: string;
+  symbol: string;
+  dex: string | null;
+  pairAddress: string | null;
+  pairUrl: string | null;
+  priceUsd: number | null;
+  change5mPercent: number | null;
+  change1hPercent: number | null;
+  change24hPercent: number | null;
+  volume24hUsd: number | null;
+  liquidityUsd: number | null;
+  marketCapUsd: number | null;
+  fdvUsd: number | null;
+  buys24h: number | null;
+  sells24h: number | null;
+  pairCreatedAt: number | null;
+  profileUrl: string | null;
+  icon: string | null;
+}
+type CacheBinding = {
+  get (key: string, type: "json"): Promise | null>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise | null>;
+};
+export interface MarketEnv {
+  CACHE?: CacheBinding;
+}
+async function cached (
+  env: MarketEnv,
+  key: string,
+  ttlSeconds: number,
+  source: string,
+  load: () => Promise
+): Promise | null> {
+  const cacheKey = `market:v1:${key}`;
+  const previous = env.CACHE
+    ? await env.CACHE.get (cacheKey, "json")
+    : null;
+  if (previous && Date.now() - Date.parse(previous.cachedAt)  ttlSeconds * 1000) {
+    return { data: previous.data, cachedAt: previous.cachedAt, stale: false, source };
+  }
+  try {
+    const data = await load();
+    const cachedAt = new Date().toISOString();
+    if (env.CACHE) {
+      await env.CACHE.put(cacheKey, JSON.stringify({ data, cachedAt }), {
+        expirationTtl: Math.max(ttlSeconds * 4, 600)
+      });
+    }
+    return { data, cachedAt, stale: false, source };
+  } catch (error) {
+    if (previous) {
+      return { data: previous.data, cachedAt: previous.cachedAt, stale: true, source };
+    }
+    throw error;
+  }
+}
+async function fetchJson  (url: string, headers: Record  = {}): Promise | null> {
+  const response = await fetch(url, {
+    headers: {
+      accept: "application/json",
+      "user-agent": "DominionGrok/0.1",
+      ...headers
+    }
+  });
+  if (!response.ok) {
+    throw new Error(`Market source returned HTTP ${response.status}`);
+  }
+  return await response.json() as T;
+}
+function numberOrNull (value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+export async function getMajorMarkets (env: MarketEnv): Promise | null> {
+  return cached (env, "majors:kraken", 60, "Kraken public spot API", async () => {
+    const [tickerResponse, ohlcResponse] = await Promise.all([
+      fetchJson (
+        "https://api.kraken.com/0/public/Ticker?pair=XBTUSD%2CETHUSD%2CSOLUSD"
+      ),
+      fetchJson (
+        "https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=60"
+      )
+    ]);
+    if (tickerResponse.error.length) {
+      throw new Error(`Kraken ticker error: ${tickerResponse.error.join(", ")}`);
+    }
+    if (ohlcResponse.error.length) {
+      throw new Error(`Kraken OHLC error: ${ohlcResponse.error.join(", ")}`);
+    }
+    const btcCandles = Object.values(ohlcResponse.result).find(Array.isArray) as KrakenCandle[] | undefined;
+    const lastBtcCandle = btcCandles?.[btcCandles.length - 1];
+    const btcHourOpen = lastBtcCandle ? Number(lastBtcCandle[1]) : null;
+    const definitions = [
+      { symbol: "BTC", pair: "XXBTZUSD" },
+      { symbol: "ETH", pair: "XETHZUSD" },
+      { symbol: "SOL", pair: "SOLUSD" }
+    ];
+    return definitions.map((definition): MajorMarket | null => {
+      const ticker = tickerResponse.result[definition.pair];
+      if (!ticker) return null;
+      const priceUsd = Number(ticker.c[0]);
+      const open24h = Number(ticker.o);
+      const volumeBase = Number(ticker.v[1]);
+      return {
+        symbol: definition.symbol,
+        pair: `${definition.symbol}/USD`,
+        priceUsd,
+        change1hPercent: definition.symbol === "BTC" && btcHourOpen && btcHourOpen > 0
+          ? ((priceUsd - btcHourOpen) / btcHourOpen) * 100
+          : null,
+        change24hPercent: open24h > 0 ? ((priceUsd - open24h) / open24h) * 100 : 0,
+        high24h: numberOrNull(ticker.h[1]),
+        low24h: numberOrNull(ticker.l[1]),
+        volume24hUsd: volumeBase * priceUsd,
+        marketCapUsd: null,
+        updatedAt: new Date().toISOString(),
+        source: "Kraken public spot API"
+      };
+    }).filter((market): market is MajorMarket =>
+      market !== null && Number.isFinite(market.priceUsd) && market.priceUsd > 0
+    );
+  });
+}
+export async function getLatestSolanaTokens (env: MarketEnv): Promise | null> {
+  return cached (env, "solana:geckoterminal-new-pools", 60, "GeckoTerminal public DEX API", async () => {
+    const response = await fetchJson (
+      "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?include=base_token,quote_token,dex",
+      { accept: "application/json;version=20230203" }
+    );
+    const included = new Map((response.included ?? []).map((item) => [item.id, item]));
+    const stableSymbols = new Set(["SOL", "WSOL", "USDC", "USDT", "USDS", "USD"]);
+    const tokensByAddress = new Map;
+    for (const pool of response.data ?? []) {
+      const attributes = pool.attributes;
+      const baseId = pool.relationships?.base_token?.data?.id;
+      const quoteId = pool.relationships?.quote_token?.data?.id;
+      const base = baseId ? included.get(baseId) : undefined;
+      const quote = quoteId ? included.get(quoteId) : undefined;
+      const baseAttrs = base?.attributes;
+      const quoteAttrs = quote?.attributes;
+      if (!baseAttrs?.address || !baseAttrs.symbol || !quoteAttrs?.address || !quoteAttrs.symbol) {
+        continue;
+      }
+      const baseIsQuoteAsset = stableSymbols.has(baseAttrs.symbol.toUpperCase());
+      const token = baseIsQuoteAsset ? quoteAttrs : baseAttrs;
+      const isBaseToken = !baseIsQuoteAsset;
+      const address = token.address ?? "";
+      if (!address || !token.symbol) continue;
+      const createdAt = attributes.pool_created_at ? Date.parse(attributes.pool_created_at) : null;
+      const previous = tokensByAddress.get(address);
+      if (previous?.pairCreatedAt && createdAt && previous.pairCreatedAt > createdAt) continue;
+      const dexId = pool.relationships?.dex?.data?.id;
+      const dexName = dexId ? included.get(dexId)?.attributes?.name ?? dexId : null;
+      const priceChange = attributes.price_change_percentage ?? {};
+      const volume = attributes.volume_usd ?? {};
+      const txns = attributes.transactions?.h24;
+      const tokenPrice = numberOrNull(
+        isBaseToken ? attributes.base_token_price_usd : attributes.quote_token_price_usd
+      );
+      const sign = isBaseToken ? 1 : -1;
+      tokensByAddress.set(address, {
+        chain: "solana",
+        address,
+        name: token.name ?? "Unknown token",
+        symbol: token.symbol,
+        dex: dexName,
+        pairAddress: attributes.address ?? null,
+        pairUrl:
+          attributes.address
+            ? `https://www.geckoterminal.com/solana/pools/${attributes.address}`
+            : null,
+        priceUsd: tokenPrice,
+        change5mPercent: numberOrNull(priceChange.m5) === null ? null : sign * Number(priceChange.m5),
+        change1hPercent: numberOrNull(priceChange.h1) === null ? null : sign * Number(priceChange.h1),
+        change24hPercent: numberOrNull(priceChange.h24) === null ? null : sign * Number(priceChange.h24),
+        volume24hUsd: numberOrNull(volume.h24),
+        liquidityUsd: numberOrNull(attributes.reserve_in_usd),
+        marketCapUsd: numberOrNull(attributes.market_cap_usd),
+        fdvUsd: numberOrNull(attributes.fdv_usd),
+        buys24h: numberOrNull(txns?.buys),
+        sells24h: numberOrNull(txns?.sells),
+        pairCreatedAt: createdAt,
+        profileUrl: null,
+        icon: token.image_url ?? null
+      });
+    }
+    return Array.from(tokensByAddress.values())
+      .sort((a, b) => (b.pairCreatedAt ?? 0) - (a.pairCreatedAt ?? 0));
+  });
+}
+interface RugCheckReport {
+  token?: {
+    mintAuthority?: string | null;
+    freezeAuthority?: string | null;
+  };
+  tokenMeta?: { mutable?: boolean };
+  score_normalised?: number;
+  score_normalized?: number;
+  score?: number;
+  riskLevel?: string;
+  topHolders?: Array;
+  totalHolders?: number;
+  totalMarketLiquidity?: number;
+  rugged?: boolean;
+  risks?: Array>;
+}
+export interface SolanaTokenSafety {
+  address: string;
+  source: "RugCheck public token report";
+  checkedAt: string;
+  mintAuthorityRevoked: boolean | null;
+  freezeAuthorityRevoked: boolean | null;
+  metadataMutable: boolean | null;
+  top10HolderPercent: number | null;
+  riskScoreNormalized: number | null;
+  riskLevel: string | null;
+  totalHolders: number | null;
+  liquidityUsd: number | null;
+  rugged: boolean | null;
+  risks: Array>;
+}
+export async function getSolanaTokenSafety (
+  env: MarketEnv,
+  address: string
+): Promise | null> {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+    throw new Error("Invalid Solana token mint address.");
+  }
+  return cached (
+    env,
+    `solana:rugcheck:${address}`,
+    300,
+    "RugCheck public token report",
+    async () => {
+      const report = await fetchJson (
+        `https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(address)}/report`
+      );
+      const holders = report.topHolders ?? [];
+      const top10HolderPercent = holders.length
+        ? holders.slice(0, 10).reduce((sum, holder) => sum + (Number(holder.pct) || 0), 0)
+        : null;
+      return {
+        address,
+        source: "RugCheck public token report",
+        checkedAt: new Date().toISOString(),
+        mintAuthorityRevoked: report.token?.mintAuthority === undefined
+          ? null : report.token.mintAuthority === null,
+        freezeAuthorityRevoked: report.token?.freezeAuthority === undefined
+          ? null : report.token.freezeAuthority === null,
+        metadataMutable: typeof report.tokenMeta?.mutable === "boolean"
+          ? report.tokenMeta.mutable
+          : null,
+        top10HolderPercent,
+        riskScoreNormalized: numberOrNull(report.score_normalised ?? report.score_normalized),
+        riskLevel: report.riskLevel ?? null,
+        totalHolders: numberOrNull(report.totalHolders),
+        liquidityUsd: numberOrNull(report.totalMarketLiquidity),
+        rugged: typeof report.rugged === "boolean" ? report.rugged : null,
+        risks: (report.risks ?? []).map((risk) => ({
+          name: risk.name ?? "Unnamed risk",
+          level: risk.level ?? "unknown",
+          description: risk.description ?? ""
+        }))
+      };
+    }
+  );
+}
+interface GeckoSimplePriceResponse {
+  data?: {
+    attributes?: {
+      token_prices?: Record;
+    };
+  };
+}
+export async function getSolanaTokenPrices (
+  env: MarketEnv,
+  addresses: string[]
+): Promise | null> {
+  const unique = Array.from(new Set(addresses)).filter((address) =>
+    /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)
+  ).slice(0, 30).sort();
+  if (unique.length === 0) {
+    return {
+      data: {},
+      cachedAt: new Date().toISOString(),
+      stale: false,
+      source: "GeckoTerminal public DEX API"
+    };
+  }
+  return cached (
+    env,
+    `solana:prices:${unique.join(",")}`,
+    60,
+    "GeckoTerminal public DEX API",
+    async () => {
+      const response = await fetchJson (
+        `https://api.geckoterminal.com/api/v2/simple/networks/solana/token_price/${unique.join(",")}`,
+        { accept: "application/json;version=20230203" }
+      );
+      const prices = response.data?.attributes?.token_prices ?? {};
+      return Object.fromEntries(
+        Object.entries(prices)
+ .map(([address, value]): [string, number] => [address, Number(value)])
+ .filter((entry) => Number.isFinite(entry[1]) && entry[1] > 0)
+      );
+    }
+  );
+}
+export function getMarketDataStatus (
+  major: CachedPayload | null>,
+  solana: CachedPayload | null>
+) {
+  return {
+    ok: !major.stale && !solana.stale,
+    staleSources: [
+ ...(major.stale ? [major.source] : []),
+ ...(solana.stale ? [solana.source] : [])
+    ],
+    updatedAt: {
+      majors: major.cachedAt,
+      solana: solana.cachedAt
+    }
+  };
+}
