@@ -455,18 +455,37 @@ export async function getSolanaTokenPrices (
     env,
     `solana:prices:${unique.join(",")}`,
     60,
-    "GeckoTerminal public DEX API",
+    "GeckoTerminal / DexScreener public DEX APIs",
     async () => {
-      const response = await fetchJson<GeckoSimplePriceResponse> (
-        `https://api.geckoterminal.com/api/v2/simple/networks/solana/token_price/${unique.join(",")}`,
-        { accept: "application/json;version=20230203" }
-      );
-      const prices = response.data?.attributes?.token_prices ?? {};
-      return Object.fromEntries(
-        Object.entries(prices)
- .map(([address, value]): [string, number] => [address, Number(value)])
- .filter((entry) => Number.isFinite(entry[1]) && entry[1] > 0)
-      );
+      try {
+        const response = await fetchJson<GeckoSimplePriceResponse> (
+          `https://api.geckoterminal.com/api/v2/simple/networks/solana/token_price/${unique.join(",")}`,
+          { accept: "application/json;version=20230203" }
+        );
+        const prices = response.data?.attributes?.token_prices ?? {};
+        return Object.fromEntries(
+          Object.entries(prices)
+            .map(([address, value]): [string, number] => [address, Number(value)])
+            .filter((entry) => Number.isFinite(entry[1]) && entry[1] > 0)
+        );
+      } catch {
+        const pairs = await fetchJson<DexScreenerPair[]>(
+          `https://api.dexscreener.com/tokens/v1/solana/${unique.join(",")}`
+        );
+        const result: Record<string, number> = {};
+        const bestLiquidity: Record<string, number> = {};
+        for (const pair of pairs) {
+          const address = pair.baseToken?.address;
+          const price = numberOrNull(pair.priceUsd);
+          if (!address || !unique.includes(address) || price === null || price <= 0) continue;
+          const liquidity = pair.liquidity?.usd ?? 0;
+          if (liquidity > (bestLiquidity[address] ?? -1)) {
+            bestLiquidity[address] = liquidity;
+            result[address] = price;
+          }
+        }
+        return result;
+      }
     }
   );
 }
