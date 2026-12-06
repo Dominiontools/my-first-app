@@ -11,6 +11,7 @@ export interface RiskRuleSet {
   maximumTop10HolderPercent: number;
   maximumRugCheckScoreNormalized: number;
   maximumMarketCapUsd: number | null;
+  maximumPositionMarketCapPercent: number;
   maximumOpenPaperPositions: number;
   maximumNewPaperTradesPerScan: number;
 }
@@ -29,6 +30,7 @@ export const RISK_RULES: RiskRuleSet = {
   maximumTop10HolderPercent: 25,
   maximumRugCheckScoreNormalized: 40,
   maximumMarketCapUsd: null,
+  maximumPositionMarketCapPercent: 3,
   maximumOpenPaperPositions: 3,
   maximumNewPaperTradesPerScan: 1
 };
@@ -101,6 +103,10 @@ export function validatePaperEntry(input: EntryRiskInput): EntryRiskResult {
     reasons.push("RugCheck score exceeds the maximum accepted paper-entry risk score.");
   }
 
+  if (input.marketCapUsd === null || !Number.isFinite(input.marketCapUsd) || input.marketCapUsd <= 0) {
+    missingEvidence.push("A positive token market cap is required to enforce the 3% position cap.");
+  }
+
   if (RISK_RULES.maximumMarketCapUsd !== null) {
     if (input.marketCapUsd === null) missingEvidence.push("Market-cap data is unavailable.");
     else if (input.marketCapUsd > RISK_RULES.maximumMarketCapUsd) {
@@ -110,8 +116,6 @@ export function validatePaperEntry(input: EntryRiskInput): EntryRiskResult {
 
   if (input.btcHourlyChangePercent === null) {
     missingEvidence.push("BTC one-hour change is unavailable.");
-  } else if (input.btcHourlyChangePercent <= -RISK_RULES.btcHourlyDropTriggerPercent) {
-    reasons.push("BTC has crossed the hourly risk-off threshold.");
   }
 
   if (input.trendPass === null) missingEvidence.push("Trend confirmation is unavailable.");
@@ -121,7 +125,9 @@ export function validatePaperEntry(input: EntryRiskInput): EntryRiskResult {
   return {
     approved,
     positionTiersAllowed: approved
-      ? [RISK_RULES.standardPositionPercent, RISK_RULES.strongSignalPositionPercent]
+      ? input.btcHourlyChangePercent !== null && input.btcHourlyChangePercent <= -RISK_RULES.btcHourlyDropTriggerPercent
+        ? [RISK_RULES.standardPositionPercent / 2, RISK_RULES.strongSignalPositionPercent / 2]
+        : [RISK_RULES.standardPositionPercent, RISK_RULES.strongSignalPositionPercent]
       : [],
     reasons,
     missingEvidence
