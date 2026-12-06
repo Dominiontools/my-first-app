@@ -48,6 +48,7 @@ interface RpcResponse<T> {
   error?: { code?: number; message?: string };
 }
 
+// Deployment refresh after restoring the Cloudflare GitHub integration (2026-12-06).
 const SOLANA_RPCS = [
   "https://api.mainnet-beta.solana.com",
   "https://solana-rpc.publicnode.com",
