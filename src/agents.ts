@@ -32,10 +32,11 @@ export const STRATEGY_DEFAULTS = {
   demonstratedStopLossPercent: 20,
   btcHourlyDropTriggerPercent: 2.5,
   paperTradingOnly: true,
-  // Conservative paper-only filters; market-cap cap remains unset.
+  // Conservative paper-only filters; each simulated order is capped at 3% of token market cap.
   minimumLiquidityUsd: 10000,
   maximumTop10HolderPercent: 25,
   maximumRugCheckScoreNormalized: 40,
+  maximumPositionMarketCapPercent: 3,
   maximumOpenPaperPositions: 3,
   maximumNewPaperTradesPerScan: 1,
   marketCapRestrictionUsd: null as number | null
