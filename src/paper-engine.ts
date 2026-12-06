@@ -37,7 +37,8 @@ export interface PaperBuyInput {
   chain: string;
   tokenAddress: string;
   priceUsd: number;
-  positionPercent: 5 | 8;
+  positionPercent: 2.5 | 4 | 5 | 8;
+  marketCapUsd: number;
   strategyReason: string;
   checks: EntryChecks;
 }
@@ -76,8 +77,11 @@ export async function createPaperBuy(
   if (failedChecks.length) {
     throw new Error(`Signal rejected by validator: ${failedChecks.join(", ")}`);
   }
-  if (input.positionPercent !== 5 && input.positionPercent !== 8) {
-    throw new Error("Only the 5% and 8% paper sizing tiers are enabled. The 40% tier is disabled.");
+  if (![2.5, 4, 5, 8].includes(input.positionPercent)) {
+    throw new Error("Only the 2.5%, 4%, 5% and 8% paper sizing tiers are enabled. The 40% tier is disabled.");
+  }
+  if (!Number.isFinite(input.marketCapUsd) || input.marketCapUsd <= 0) {
+    throw new Error("A valid token market cap is required to enforce the 3% position cap.");
   }
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(input.tokenAddress)) {
     throw new Error("A valid Solana mint address is required for a paper token position.");
@@ -95,7 +99,9 @@ export async function createPaperBuy(
   if (existing) throw new Error("An open paper position already exists for this token.");
 
   const portfolio = await readPortfolio(db);
-  const budget = portfolio.cash_balance * input.positionPercent / 100;
+  const cashBasedBudget = portfolio.cash_balance * input.positionPercent / 100;
+  const marketCapBudget = input.marketCapUsd * 0.03;
+  const budget = Math.min(cashBasedBudget, marketCapBudget);
   const fillPrice = input.priceUsd * (1 + PAPER_SLIPPAGE_RATE);
   const quantity = budget / (fillPrice * (1 + PAPER_FEE_RATE));
   const fee = quantity * fillPrice * PAPER_FEE_RATE;
