@@ -14,6 +14,8 @@ export interface RiskRuleSet {
   maximumPositionMarketCapPercent: number;
   maximumOpenPaperPositions: number;
   maximumNewPaperTradesPerScan: number;
+  maximumOneHourMomentumPercent: number;
+  maximumFiveMinuteMomentumPercent: number;
 }
 
 export const RISK_RULES: RiskRuleSet = {
@@ -25,14 +27,16 @@ export const RISK_RULES: RiskRuleSet = {
   aggressivePositionEnabled: false,
   stopLossPercent: 20,
   btcHourlyDropTriggerPercent: 2.5,
-  // Conservative paper-only starting filters; adjustable after testing.
   minimumLiquidityUsd: 10000,
   maximumTop10HolderPercent: 25,
   maximumRugCheckScoreNormalized: 40,
   maximumMarketCapUsd: null,
   maximumPositionMarketCapPercent: 3,
   maximumOpenPaperPositions: 3,
-  maximumNewPaperTradesPerScan: 1
+  maximumNewPaperTradesPerScan: 1,
+  // Avoid buying after an extreme short-term price spike. These are paper-test guardrails.
+  maximumOneHourMomentumPercent: 50,
+  maximumFiveMinuteMomentumPercent: 15
 };
 
 export interface EntryRiskInput {
@@ -46,6 +50,8 @@ export interface EntryRiskInput {
   rugCheckScoreNormalized: number | null;
   rugged: boolean | null;
   btcHourlyChangePercent: number | null;
+  oneHourMomentumPercent: number | null;
+  fiveMinuteMomentumPercent: number | null;
   trendPass: boolean | null;
   marketDataFresh: boolean;
 }
@@ -118,6 +124,18 @@ export function validatePaperEntry(input: EntryRiskInput): EntryRiskResult {
     missingEvidence.push("BTC one-hour change is unavailable.");
   }
 
+  if (input.oneHourMomentumPercent === null || !Number.isFinite(input.oneHourMomentumPercent)) {
+    missingEvidence.push("Token one-hour momentum data is unavailable.");
+  } else if (input.oneHourMomentumPercent > RISK_RULES.maximumOneHourMomentumPercent) {
+    reasons.push("Token one-hour momentum exceeds the anti-chasing maximum.");
+  }
+
+  if (input.fiveMinuteMomentumPercent === null || !Number.isFinite(input.fiveMinuteMomentumPercent)) {
+    missingEvidence.push("Token five-minute momentum data is unavailable.");
+  } else if (input.fiveMinuteMomentumPercent > RISK_RULES.maximumFiveMinuteMomentumPercent) {
+    reasons.push("Token five-minute momentum exceeds the anti-chasing maximum.");
+  }
+
   if (input.trendPass === null) missingEvidence.push("Trend confirmation is unavailable.");
   else if (!input.trendPass) reasons.push("Trend confirmation failed.");
 
@@ -132,4 +150,4 @@ export function validatePaperEntry(input: EntryRiskInput): EntryRiskResult {
     reasons,
     missingEvidence
   };
-                                                     }
+}
