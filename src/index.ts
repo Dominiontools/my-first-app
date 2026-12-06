@@ -275,6 +275,55 @@ export default {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/reports") {
+      if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
+      try {
+        const [portfolio, trades, open] = await Promise.all([
+          readPortfolio(env.DB),
+          readPaperTrades(env.DB, 250),
+          env.DB.prepare("SELECT COUNT(*) AS count FROM paper_trades WHERE status = 'OPEN'").first<{ count: number }>()
+        ]);
+        const closed = trades.filter((trade) =>
+          trade.status === "CLOSED" && trade.side === "BUY" && trade.exit_price !== null
+        );
+        const realized = closed.map((trade) => ({
+          id: trade.id,
+          symbol: trade.symbol,
+          realizedPnlUsd: trade.quantity * ((trade.exit_price as number) - trade.entry_price) - trade.fees_usd
+        }));
+        const totalRealizedPnlUsd = realized.reduce((sum, trade) => sum + trade.realizedPnlUsd, 0);
+        const wins = realized.filter((trade) => trade.realizedPnlUsd > 0).length;
+        const losses = realized.filter((trade) => trade.realizedPnlUsd < 0).length;
+        const reconciliationAvailable = (open?.count ?? 0) === 0 && trades.length < 250;
+        const expectedCashBalance = portfolio.starting_balance + totalRealizedPnlUsd;
+        return json({
+          mode: "paper_only",
+          generatedAt: new Date().toISOString(),
+          portfolio,
+          closedTradeCount: closed.length,
+          openTradeCount: open?.count ?? 0,
+          wins,
+          losses,
+          totalRealizedPnlUsd,
+          totalFeesUsd: closed.reduce((sum, trade) => sum + trade.fees_usd, 0),
+          totalSlippageUsd: closed.reduce((sum, trade) => sum + trade.slippage_usd, 0),
+          reconciliation: {
+            available: reconciliationAvailable,
+            expectedCashBalance: reconciliationAvailable ? expectedCashBalance : null,
+            actualCashBalance: reconciliationAvailable ? portfolio.cash_balance : null,
+            differenceUsd: reconciliationAvailable ? portfolio.cash_balance - expectedCashBalance : null,
+            note: "Slippage is already reflected in simulated entry and exit fill prices; it is reported separately and is not deducted a second time."
+          },
+          trades: realized
+        });
+      } catch (error) {
+        return json({
+          error: "Paper trading report could not be generated.",
+          detail: error instanceof Error ? error.message : "Unknown reporting error"
+        }, 500);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/strategy") {
       return json({
         defaults: STRATEGY_DEFAULTS,
