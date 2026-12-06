@@ -12,6 +12,8 @@ export interface AgentRuntimeInput {
   solana: SolanaTokenMarket[];
   marketDataStale: boolean;
   databaseConfigured: boolean;
+  walletWatchlistCount: number;
+  walletWatchFeedHealthy: boolean;
   openPaperPositions: number;
   safetyChecks?: SolanaTokenSafety[];
   approvedCandidatesCount: number;
@@ -53,8 +55,12 @@ export function evaluateAgents(input: AgentRuntimeInput): {
     {
       id: "copy-watch",
       name: "Copy Activity Agent",
-      status: "waiting_for_data",
-      summary: "Waiting for a public Solana wallet-activity feed. The $100 observed-buy threshold is not treated as an automatic buy."
+      status: input.walletWatchlistCount > 0 && input.walletWatchFeedHealthy ? "ready" : "waiting_for_data",
+      summary: input.walletWatchlistCount === 0
+        ? "Waiting for a public Solana wallet watchlist. Observed buys of $100 or more will be flagged for review, never copied automatically."
+        : input.walletWatchFeedHealthy
+          ? `Monitoring ${input.walletWatchlistCount} public Solana wallet(s); buys of $100 or more are flagged for review, never copied automatically.`
+          : `A watchlist of ${input.walletWatchlistCount} wallet(s) exists, but the public RPC feed is not yet confirmed healthy.`
     },
     {
       id: "holder-watch",
