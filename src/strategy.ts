@@ -50,11 +50,8 @@ export function evaluateSolanaCandidates(
     const strongMomentum =
       (token.change1hPercent ?? 0) >= 5 &&
       (token.change5mPercent ?? 0) >= 2;
-    const basePositionPercent: 5 | 8 = strongMomentum ? 8 : 5;
-    const btcRiskOff = btcHourlyChangePercent !== null && btcHourlyChangePercent <= -2.5;
-    const positionPercent: 2.5 | 4 | 5 | 8 = btcRiskOff
-      ? (basePositionPercent / 2) as 2.5 | 4
-      : basePositionPercent;
+    const allowedTiers = validation.positionTiersAllowed;
+    const positionPercent = (strongMomentum ? allowedTiers[1] : allowedTiers[0]) as 2.5 | 4 | 5 | 8;
 
     return {
       token,
