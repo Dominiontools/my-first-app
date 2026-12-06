@@ -196,8 +196,90 @@ export async function getMajorMarkets (env: MarketEnv): Promise<CachedPayload<Ma
     );
   });
 }
+interface DexScreenerProfile {
+  chainId: string;
+  tokenAddress: string;
+  url?: string;
+  icon?: string;
+}
+interface DexScreenerPair {
+  chainId?: string;
+  dexId?: string;
+  url?: string;
+  pairAddress?: string;
+  baseToken?: { address: string; name: string; symbol: string };
+  quoteToken?: { address: string; name: string; symbol: string };
+  priceUsd?: string | null;
+  txns?: Record<string, { buys?: number; sells?: number }>;
+  volume?: Record<string, number>;
+  priceChange?: Record<string, number>;
+  liquidity?: { usd?: number };
+  fdv?: number | null;
+  marketCap?: number | null;
+  pairCreatedAt?: number | null;
+  info?: { imageUrl?: string };
+}
+
+async function getDexScreenerLatestTokens(): Promise<SolanaTokenMarket[]> {
+  const profiles = await fetchJson<DexScreenerProfile[]>(
+    "https://api.dexscreener.com/token-profiles/latest/v1"
+  );
+  const profileByAddress = new Map(
+    profiles.filter((profile) => profile.chainId === "solana")
+      .map((profile) => [profile.tokenAddress, profile])
+  );
+  const addresses = Array.from(profileByAddress.keys()).slice(0, 30);
+  if (addresses.length === 0) throw new Error("DexScreener returned no Solana token profiles.");
+  const pairs = await fetchJson<DexScreenerPair[]>(
+    `https://api.dexscreener.com/tokens/v1/solana/${addresses.join(",")}`
+  );
+  const bestPairs = new Map<string, DexScreenerPair>();
+  for (const pair of pairs) {
+    if (pair.chainId !== "solana" || !pair.baseToken || !pair.quoteToken) continue;
+    const address = addresses.includes(pair.baseToken.address)
+      ? pair.baseToken.address
+      : addresses.includes(pair.quoteToken.address)
+        ? pair.quoteToken.address
+        : null;
+    if (!address) continue;
+    const previous = bestPairs.get(address);
+    if (!previous || (pair.liquidity?.usd ?? 0) > (previous.liquidity?.usd ?? 0)) {
+      bestPairs.set(address, pair);
+    }
+  }
+  return Array.from(bestPairs.entries()).map(([address, pair]) => {
+    const isBase = pair.baseToken?.address === address;
+    const token = isBase ? pair.baseToken! : pair.quoteToken!;
+    const profile = profileByAddress.get(address);
+    const h24 = pair.txns?.h24;
+    return {
+      chain: "solana",
+      address,
+      name: token.name,
+      symbol: token.symbol,
+      dex: pair.dexId ?? null,
+      pairAddress: pair.pairAddress ?? null,
+      pairUrl: pair.url ?? null,
+      priceUsd: numberOrNull(pair.priceUsd),
+      change5mPercent: numberOrNull(pair.priceChange?.m5),
+      change1hPercent: numberOrNull(pair.priceChange?.h1),
+      change24hPercent: numberOrNull(pair.priceChange?.h24),
+      volume24hUsd: numberOrNull(pair.volume?.h24),
+      liquidityUsd: numberOrNull(pair.liquidity?.usd),
+      marketCapUsd: numberOrNull(pair.marketCap),
+      fdvUsd: numberOrNull(pair.fdv),
+      buys24h: numberOrNull(h24?.buys),
+      sells24h: numberOrNull(h24?.sells),
+      pairCreatedAt: pair.pairCreatedAt ?? null,
+      profileUrl: profile?.url ?? null,
+      icon: profile?.icon ?? pair.info?.imageUrl ?? null
+    };
+  }).sort((a, b) => (b.pairCreatedAt ?? 0) - (a.pairCreatedAt ?? 0));
+}
+
 export async function getLatestSolanaTokens (env: MarketEnv): Promise<CachedPayload<SolanaTokenMarket[]>> {
-  return cached (env, "solana:geckoterminal-new-pools", 60, "GeckoTerminal public DEX API", async () => {
+  return cached (env, "solana:geckoterminal-new-pools", 60, "GeckoTerminal / DexScreener public DEX APIs", async () => {
+    try {
     const response = await fetchJson<GeckoNewPoolsResponse> (
       "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?include=base_token,quote_token,dex",
       { accept: "application/json;version=20230203" }
@@ -261,6 +343,13 @@ export async function getLatestSolanaTokens (env: MarketEnv): Promise<CachedPayl
     }
     return Array.from(tokensByAddress.values())
       .sort((a, b) => (b.pairCreatedAt ?? 0) - (a.pairCreatedAt ?? 0));
+    } catch (geckoError) {
+      try {
+        return await getDexScreenerLatestTokens();
+      } catch (dexError) {
+        throw new Error(`GeckoTerminal failed (${geckoError instanceof Error ? geckoError.message : "unknown error"}); DexScreener fallback failed (${dexError instanceof Error ? dexError.message : "unknown error"}).`);
+      }
+    }
   });
 }
 interface RugCheckReport {
