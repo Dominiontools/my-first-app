@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "dominion-grok-core",
+  "name": "my-first-app",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-03",
   "workers_dev": true,
