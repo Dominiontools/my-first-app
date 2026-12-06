@@ -194,7 +194,7 @@ export default {
         rules: RISK_RULES,
         entryGate: "VALIDATOR_GATED",
         simulationCosts: { feePercentPerSide: 0.10, slippagePercentPerSide: 0.20 },
-        note: "Paper-only defaults: $10,000 minimum liquidity, maximum 25% top-10 holder concentration, maximum RugCheck normalized score 40, 20% stop-loss, 5%/8% sizing. The 40% tier is disabled. Missing or stale evidence blocks entries."
+        note: "Paper-only defaults: $10,000 minimum liquidity, maximum 25% top-10 holder concentration, maximum RugCheck normalized score 40, 20% stop-loss trigger, 5%/8% sizing. The 40% tier is disabled. The stop-loss is checked on the one-minute scan; gaps can produce worse fills. Missing or stale evidence blocks entries."
       });
     }
 
@@ -249,7 +249,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/strategy") {
       return json({
         defaults: STRATEGY_DEFAULTS,
-        note: "Demonstration settings are preserved for paper testing. The 40% sizing tier is highly aggressive and disabled by default. Market-cap and minimum-liquidity thresholds remain unset pending confirmation."
+        note: "Demonstration settings are preserved for paper testing. The 40% sizing tier is highly aggressive and disabled by default. The 20% stop-loss is a trigger, not a guaranteed maximum loss; one-minute scans and price gaps can cause worse fills. Market-cap restriction remains unset."
       });
     }
 
