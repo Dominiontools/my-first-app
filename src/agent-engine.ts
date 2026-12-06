@@ -139,10 +139,14 @@ export function evaluateAgents(input: AgentRuntimeInput): {
     {
       id: "paper-execution",
       name: "Paper Execution Agent",
-      status: input.databaseConfigured && input.approvedCandidatesCount > 0 ? "ready" : "disabled",
-      summary: input.databaseConfigured && input.approvedCandidatesCount > 0
-        ? "Paper simulator is ready for validated simulated entries only. Real-money execution is not implemented."
-        : "Paper entries are waiting for a fully validated candidate and database. Real-money execution is not implemented."
+      status: input.databaseConfigured && input.approvedCandidatesCount > 0 && input.openPaperPositions < 3 ? "ready" : "disabled",
+      summary: !input.databaseConfigured
+        ? "Waiting for the D1 database. Real-money execution is not implemented."
+        : input.openPaperPositions >= 3
+          ? "Paper execution is paused because the three-position limit is full."
+          : input.approvedCandidatesCount > 0
+            ? "Paper simulator is ready for validated simulated entries only. Real-money execution is not implemented."
+            : "Waiting for a fully validated candidate. Real-money execution is not implemented."
     },
     {
       id: "reporting",
