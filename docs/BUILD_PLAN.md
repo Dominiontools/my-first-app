@@ -33,14 +33,15 @@ Conservative paper-entry rules
 * 5% standard position; 8% for strong 1h/5m momentum.
 * 40% aggressive tier disabled.
 * 20% stop-loss trigger checked by the one-minute scan; a fast price gap can produce a worse simulated fill, so it is not a guaranteed maximum loss.
-* BTC one-hour decline of 2.5% triggers risk-off.
+* BTC one-hour decline of 2.5% or more halves the selected paper position size (5% becomes 2.5%; 8% becomes 4%).
+* Each simulated order is capped at 3% of the token's reported market capitalization; missing market-cap evidence blocks entries.
 * Minimum liquidity $10,000.
 * Top-10 holder concentration maximum 25%.
 * Maximum normalized RugCheck score 40.
 * Require revoked mint and freeze authorities, immutable metadata, non-rugged report, positive 1h and 5m momentum, and fresh market data.
 * Maximum three open paper positions and one new entry per scheduled scan.
 * Paper simulation cost assumptions: 0.10% fee and 0.20% slippage per side.
-* Market-cap ceiling remains unset.
+* A separate maximum-token-market-cap ceiling remains unset; the per-order market-cap sizing cap is enforced.
 * Copy-activity monitoring supports up to five user-provided public Solana wallet addresses, checks up to three recent transactions per wallet per scan, and flags estimated buys of at least $100 for review; it never copies automatically.
 
 Automation
