@@ -14,7 +14,6 @@ CREATE TABLE IF NOT EXISTS paper_trades (
   id TEXT PRIMARY KEY,
   symbol TEXT NOT NULL,
   chain TEXT NOT NULL,
-  token_address TEXT,
   side TEXT NOT NULL CHECK (side IN ('BUY', 'SELL')),
   quantity REAL NOT NULL,
   entry_price REAL NOT NULL,
@@ -38,10 +37,6 @@ CREATE TABLE IF NOT EXISTS agent_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_paper_trades_status ON paper_trades(status);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_paper_trades_open_token
-ON paper_trades(token_address)
-WHERE status = 'OPEN' AND token_address IS NOT NULL;
-
 CREATE TABLE IF NOT EXISTS wallet_watchlist (
   wallet_address TEXT PRIMARY KEY,
   chain TEXT NOT NULL DEFAULT 'solana',
