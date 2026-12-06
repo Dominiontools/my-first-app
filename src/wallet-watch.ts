@@ -51,21 +51,23 @@ interface RpcResponse<T> {
 
 // Deployment refresh after restoring the Cloudflare GitHub integration (2026-12-06).
 const SOLANA_RPCS = [
+  "https://api.mainnet-beta.solana.com",
   "https://solana-rpc.publicnode.com",
-  "https://rpc.nodeflare.app/solana/public",
-  "https://api.mainnet.solana.com",
   "https://public-solana-mainnet.rpcnode.dev",
   "https://solana.leorpc.com/?api_key=FREE"
 ];
+let rpcStartIndex = 0;
 const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
-const MAX_WALLETS_PER_SCAN = 5;
+const MAX_WALLETS_PER_SCAN = 2;
 const MAX_TRANSACTIONS_PER_WALLET_PER_SCAN = 3;
 
 async function solanaRpc<T>(method: string, params: unknown[]): Promise<T> {
   const failures: string[] = [];
-  for (const endpoint of SOLANA_RPCS) {
+  const startIndex = rpcStartIndex++ % SOLANA_RPCS.length;
+  for (let attempt = 0; attempt < SOLANA_RPCS.length; attempt += 1) {
+    const endpoint = SOLANA_RPCS[(startIndex + attempt) % SOLANA_RPCS.length];
     const host = new URL(endpoint).host;
     try {
       const response = await fetch(endpoint, {
@@ -194,10 +196,18 @@ export async function scanWalletWatchlist(
     scannedAt
   };
   const rows = await db.prepare(
-    "SELECT wallet_address, label, minimum_buy_usd, last_signature FROM wallet_watchlist WHERE enabled = 1 AND chain = 'solana' ORDER BY created_at ASC LIMIT ?"
-  ).bind(MAX_WALLETS_PER_SCAN).all<WalletWatchRow>();
+    "SELECT wallet_address, label, minimum_buy_usd, last_signature FROM wallet_watchlist WHERE enabled = 1 AND chain = 'solana' ORDER BY created_at ASC LIMIT 5"
+  ).all<WalletWatchRow>();
+  const enabledWallets = rows.results ?? [];
+  const startWallet = enabledWallets.length > 0
+    ? (Math.floor(Date.now() / 60_000) * MAX_WALLETS_PER_SCAN) % enabledWallets.length
+    : 0;
+  const walletsToScan = Array.from(
+    { length: Math.min(MAX_WALLETS_PER_SCAN, enabledWallets.length) },
+    (_, index) => enabledWallets[(startWallet + index) % enabledWallets.length]
+  );
 
-  for (const wallet of rows.results ?? []) {
+  for (const wallet of walletsToScan) {
     try {
       if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet.wallet_address)) {
         throw new Error("Invalid Solana wallet address in watchlist.");
