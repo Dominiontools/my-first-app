@@ -145,7 +145,10 @@ export default {
             result.status === "fulfilled"
           )
           .map((result) => ({ report: result.value.data, stale: result.value.stale }));
-        const safetyChecks = safetyEvidence.map((item) => item.report);
+        // Agent readiness must only count fresh RugCheck evidence.
+        const safetyChecks = safetyEvidence
+          .filter((item) => !item.stale)
+          .map((item) => item.report);
         const marketStatus = {
           ok: Boolean(major && solana && !major.stale && !solana.stale),
           staleSources: [
