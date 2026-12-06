@@ -36,15 +36,16 @@ Paper-only strategy defaults
 * Strong-momentum position: **8%**.
 * Aggressive **40%** tier: disabled.
 * Stop-loss: **20%** below simulated entry.
-* BTC risk-off trigger: **2.5% hourly decline**.
+* BTC risk-off trigger: **2.5% hourly decline**, which halves the selected 5%/8% paper position size.
+* Maximum simulated order size: **3% of the token's reported market capitalization**; missing market-cap data blocks entries.
 * Minimum liquidity: **$10,000**.
 * Maximum top-10 holder concentration: **25%**.
 * Maximum normalized RugCheck score: **40**.
-* Require revoked mint/freeze authorities, immutable metadata, a non-rugged report, positive 1h/5m momentum and fresh market data.
+* Require revoked mint/freeze authorities, immutable metadata, a non-rugged report, positive 1h/5m momentum, fresh market data and a positive market-cap value.
 * Maximum 3 open paper positions and at most 1 new simulated entry per minute.
 * Simulation assumptions: 0.10% fee and 0.20% slippage per side; these are estimates, not exchange quotes.
 
-These are conservative simulation defaults, not verified parameters from any promotional trading demonstration. The market-cap ceiling remains unset. The Copy Activity Agent monitors up to five enabled public Solana wallet addresses stored in D1; it flags observed buys of at least $100 for review and never signs or copies real transactions.
+These are conservative simulation defaults, not verified parameters from any promotional trading demonstration. The separate maximum-token-market-cap ceiling remains unset; the per-order size is still capped at 3% of reported token market capitalization. The Copy Activity Agent monitors up to five enabled public Solana wallet addresses stored in D1; it flags observed buys of at least $100 for review and never signs or copies real transactions.
 
 API routes
 ----------
