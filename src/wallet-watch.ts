@@ -3,6 +3,7 @@ export interface WalletWatchResult {
   transactionsChecked: number;
   eventsFlagged: number;
   errors: string[];
+  warnings: string[];
   scannedAt: string;
 }
 
@@ -189,6 +190,7 @@ export async function scanWalletWatchlist(
     transactionsChecked: 0,
     eventsFlagged: 0,
     errors: [],
+    warnings: [],
     scannedAt
   };
   const rows = await db.prepare(
@@ -213,7 +215,22 @@ export async function scanWalletWatchlist(
       }
       const cursorIndex = signatures.findIndex((item) => item.signature === wallet.last_signature);
       if (cursorIndex < 0 && latest !== wallet.last_signature) {
-        throw new Error("Stored signature is older than the 100-transaction lookback; cursor was not advanced.");
+        // The public RPC only exposes the latest 100 signatures here. Do not
+        // pretend older activity was scanned: record the history gap, then
+        // establish a fresh baseline so subsequent activity can be monitored.
+        const gap = {
+          walletAddress: wallet.wallet_address,
+          previousCursor: wallet.last_signature,
+          newBaseline: latest,
+          reason: "Previous signature fell outside the public RPC 100-signature lookback; activity before the new baseline was not recovered.",
+          recordedAt: new Date().toISOString()
+        };
+        await db.prepare(
+          "INSERT INTO agent_events (agent_id, event_type, decision, details_json) VALUES ('copy-watch', 'WALLET_HISTORY_GAP', 'BASELINE_RESET_WITH_GAP', ?)"
+        ).bind(JSON.stringify(gap)).run();
+        await setWalletCursor(db, wallet.wallet_address, latest);
+        result.warnings.push(`${wallet.wallet_address.slice(0, 6)}…: history gap recorded; monitoring resumes from the latest signature.`);
+        continue;
       }
       const pending = signatures.slice(0, Math.max(0, cursorIndex)).reverse()
         .slice(0, MAX_TRANSACTIONS_PER_WALLET_PER_SCAN);
