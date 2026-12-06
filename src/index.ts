@@ -79,7 +79,7 @@ export default {
       if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
       try {
         const result = await env.DB.prepare(
-          "SELECT wallet_address, label, minimum_buy_usd, enabled, last_checked_at, created_at FROM wallet_watchlist ORDER BY created_at DESC LIMIT 100"
+          "SELECT wallet_address, label, minimum_buy_usd, enabled, last_signature, last_checked_at, created_at FROM wallet_watchlist ORDER BY created_at DESC LIMIT 100"
         ).all();
         return json({ count: result.results?.length ?? 0, wallets: result.results ?? [] });
       } catch (error) {
@@ -101,6 +101,30 @@ export default {
         return json({
           error: "Wallet activity events could not be loaded.",
           detail: error instanceof Error ? error.message : "Unknown database error"
+        }, 500);
+      }
+    }
+    if (request.method === "GET" && url.pathname === "/api/wallets/status") {
+      if (!env.DB || !env.CACHE) return json({ error: "D1 or KV binding is not configured." }, 503);
+      try {
+        const [walletCount, snapshot] = await Promise.all([
+          countEnabledWallets(env.DB),
+          env.CACHE.get<WalletWatchResult>("system:last-wallet-scan", "json")
+        ]);
+        return json({
+          walletCount,
+          feedHealthy: Boolean(
+            walletCount > 0 &&
+            snapshot &&
+            Date.now() - Date.parse(snapshot.scannedAt) < 5 * 60 * 1000 &&
+            snapshot.errors.length === 0
+          ),
+          lastScan: snapshot ?? null
+        });
+      } catch (error) {
+        return json({
+          error: "Wallet monitor status could not be loaded.",
+          detail: error instanceof Error ? error.message : "Unknown status error"
         }, 500);
       }
     }
