@@ -49,40 +49,40 @@ function assertPaperOnly() {
   // This module intentionally contains no wallet, signing, exchange-order or real-funds code.
 }
 
-export async function readPortfolio(db: D1Database): Promise&lt;PaperPortfolio&gt; {
+export async function readPortfolio(db: D1Database): Promise<PaperPortfolio> {
   const row = await db.prepare(
     "SELECT id, starting_balance, cash_balance, updated_at FROM paper_portfolio WHERE id = 1"
-  ).first&lt;PaperPortfolio&gt;();
+  ).first<PaperPortfolio>();
   if (!row) throw new Error("Paper portfolio has not been initialized.");
   return row;
 }
 
-export async function readPaperTrades(db: D1Database, limit = 100): Promise&lt;PaperTrade[]&gt; {
+export async function readPaperTrades(db: D1Database, limit = 100): Promise<PaperTrade[]> {
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 250);
   const result = await db.prepare(
     "SELECT id, symbol, chain, token_address, side, quantity, entry_price, exit_price, fees_usd, slippage_usd, status, strategy_reason, created_at, closed_at FROM paper_trades ORDER BY created_at DESC LIMIT ?"
-  ).bind(safeLimit).all&lt;PaperTrade&gt;();
+  ).bind(safeLimit).all<PaperTrade>();
   return result.results ?? [];
 }
 
 export async function createPaperBuy(
   db: D1Database,
   input: PaperBuyInput
-): Promise&lt;{ trade: PaperTrade; portfolio: PaperPortfolio }&gt; {
+): Promise<{ trade: PaperTrade; portfolio: PaperPortfolio }> {
   assertPaperOnly();
   const failedChecks = Object.entries(input.checks)
-    .filter(([, passed]) =&gt; passed !== true)
-    .map(([name]) =&gt; name);
+    .filter(([, passed]) => passed !== true)
+    .map(([name]) => name);
   if (failedChecks.length) {
     throw new Error(`Signal rejected by validator: ${failedChecks.join(", ")}`);
   }
-  if (input.positionPercent !== 5 &amp;&amp; input.positionPercent !== 8) {
+  if (input.positionPercent !== 5 && input.positionPercent !== 8) {
     throw new Error("Only the 5% and 8% paper sizing tiers are enabled. The 40% tier is disabled.");
   }
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(input.tokenAddress)) {
     throw new Error("A valid Solana mint address is required for a paper token position.");
   }
-  if (!Number.isFinite(input.priceUsd) || input.priceUsd &lt;= 0) {
+  if (!Number.isFinite(input.priceUsd) || input.priceUsd <= 0) {
     throw new Error("A valid positive market price is required.");
   }
   const symbol = input.symbol.trim().toUpperCase();
@@ -91,7 +91,7 @@ export async function createPaperBuy(
 
   const existing = await db.prepare(
     "SELECT id FROM paper_trades WHERE token_address = ? AND status = 'OPEN' LIMIT 1"
-  ).bind(input.tokenAddress).first&lt;{ id: string }&gt;();
+  ).bind(input.tokenAddress).first<{ id: string }>();
   if (existing) throw new Error("An open paper position already exists for this token.");
 
   const portfolio = await readPortfolio(db);
@@ -101,7 +101,7 @@ export async function createPaperBuy(
   const fee = quantity * fillPrice * PAPER_FEE_RATE;
   const slippage = quantity * (fillPrice - input.priceUsd);
   const totalCost = quantity * fillPrice + fee;
-  if (quantity &lt;= 0 || totalCost &gt; portfolio.cash_balance) {
+  if (quantity <= 0 || totalCost > portfolio.cash_balance) {
     throw new Error("Insufficient paper cash for this simulated order.");
   }
 
@@ -142,14 +142,14 @@ export async function closePaperTrade(
   db: D1Database,
   tradeId: string,
   marketExitPriceUsd: number
-): Promise&lt;{ trade: PaperTrade; portfolio: PaperPortfolio; realizedPnlUsd: number }&gt; {
+): Promise<{ trade: PaperTrade; portfolio: PaperPortfolio; realizedPnlUsd: number }> {
   assertPaperOnly();
-  if (!Number.isFinite(marketExitPriceUsd) || marketExitPriceUsd &lt;= 0) {
+  if (!Number.isFinite(marketExitPriceUsd) || marketExitPriceUsd <= 0) {
     throw new Error("A valid positive exit price is required.");
   }
   const trade = await db.prepare(
     "SELECT id, symbol, chain, token_address, side, quantity, entry_price, exit_price, fees_usd, slippage_usd, status, strategy_reason, created_at, closed_at FROM paper_trades WHERE id = ?"
-  ).bind(tradeId).first&lt;PaperTrade&gt;();
+  ).bind(tradeId).first<PaperTrade>();
   if (!trade || trade.status !== "OPEN" || trade.side !== "BUY") {
     throw new Error("Open paper trade was not found.");
   }
@@ -177,13 +177,13 @@ export async function closePaperTrade(
 
   const updated = await db.prepare(
     "SELECT id, symbol, chain, token_address, side, quantity, entry_price, exit_price, fees_usd, slippage_usd, status, strategy_reason, created_at, closed_at FROM paper_trades WHERE id = ?"
-  ).bind(tradeId).first&lt;PaperTrade&gt;();
+  ).bind(tradeId).first<PaperTrade>();
   if (!updated) throw new Error("Closed paper trade could not be reloaded.");
   return { trade: updated, portfolio: await readPortfolio(db), realizedPnlUsd };
 }
 
 export function stopLossTriggered(entryPrice: number, currentPrice: number, stopLossPercent = 20): boolean {
   if (![entryPrice, currentPrice, stopLossPercent].every(Number.isFinite)) return false;
-  if (entryPrice &lt;= 0 || currentPrice &lt;= 0 || stopLossPercent &lt;= 0 || stopLossPercent &gt;= 100) return false;
-  return currentPrice &lt;= entryPrice * (1 - stopLossPercent / 100);
+  if (entryPrice <= 0 || currentPrice <= 0 || stopLossPercent <= 0 || stopLossPercent >= 100) return false;
+  return currentPrice <= entryPrice * (1 - stopLossPercent / 100);
       }
