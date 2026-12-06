@@ -5,7 +5,7 @@ export interface RuntimeAgent {
   name: string;
   status: RuntimeAgentStatus;
   summary: string;
-  metrics?: Record&lt;string, number | string | boolean | null&gt;;
+  metrics?: Record<string, number | string | boolean | null>;
 }
 export interface AgentRuntimeInput {
   majors: MajorMarket[];
@@ -103,7 +103,7 @@ export function evaluateAgents(input: AgentRuntimeInput): {
       status: btc?.change1hPercent !== null && btc?.change1hPercent !== undefined ? "ready" : "waiting_for_data",
       summary: btc?.change1hPercent === null || btc?.change1hPercent === undefined
         ? "Waiting for BTC one-hour change data."
-        : btc.change1hPercent &lt;= -2.5
+        : btc.change1hPercent <= -2.5
           ? `Risk-off: BTC is down ${btc.change1hPercent.toFixed(2)}% over one hour, crossing the 2.5% trigger.`
           : `BTC one-hour change is ${btc.change1hPercent.toFixed(2)}%; no hourly risk-off trigger.`,
       metrics: { btcChange1hPercent: btc?.change1hPercent ?? null, riskOffTriggerPercent: -2.5 }
