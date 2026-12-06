@@ -48,7 +48,11 @@ interface RpcResponse<T> {
   error?: { code?: number; message?: string };
 }
 
-const SOLANA_RPC = "https://api.mainnet-beta.solana.com";
+const SOLANA_RPCS = [
+  "https://api.mainnet-beta.solana.com",
+  "https://solana-rpc.publicnode.com",
+  "https://public-solana-mainnet.rpcnode.dev"
+];
 const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
@@ -56,23 +60,42 @@ const MAX_WALLETS_PER_SCAN = 5;
 const MAX_TRANSACTIONS_PER_WALLET_PER_SCAN = 3;
 
 async function solanaRpc<T>(method: string, params: unknown[]): Promise<T> {
-  const response = await fetch(SOLANA_RPC, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: "dominion-grok",
-      method,
-      params
-    })
-  });
-  if (!response.ok) throw new Error(`Solana RPC returned HTTP ${response.status}.`);
-  const payload = await response.json() as RpcResponse<T>;
-  if (payload.error) {
-    throw new Error(payload.error.message ?? `Solana RPC error ${payload.error.code ?? "unknown"}.`);
+  let lastError = "No Solana RPC endpoint was available.";
+  for (const endpoint of SOLANA_RPCS) {
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "dominion-grok",
+          method,
+          params
+        })
+      });
+      if (!response.ok) {
+        lastError = `Solana RPC ${new URL(endpoint).host} returned HTTP ${response.status}.`;
+        if ([403, 408, 429, 500, 502, 503, 504].includes(response.status)) continue;
+        throw new Error(lastError);
+      }
+      const payload = await response.json() as RpcResponse<T>;
+      if (payload.error) {
+        lastError = payload.error.message ?? `Solana RPC error ${payload.error.code ?? "unknown"}.`;
+        if (payload.error.code === -32005 || payload.error.code === -32004 || payload.error.code === -32429) continue;
+        throw new Error(lastError);
+      }
+      if (payload.result === undefined) throw new Error("Solana RPC returned no result.");
+      return payload.result;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : "Unknown Solana RPC error.";
+      if (lastError.includes("HTTP 403") || lastError.includes("HTTP 429") ||
+          lastError.includes("HTTP 5") || lastError.toLowerCase().includes("fetch failed")) {
+        continue;
+      }
+      throw error;
+    }
   }
-  if (payload.result === undefined) throw new Error("Solana RPC returned no result.");
-  return payload.result;
+  throw new Error(lastError);
 }
 
 function tokenAmount(balance: TokenBalance): number {
