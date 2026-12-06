@@ -50,11 +50,11 @@ interface RpcResponse<T> {
 
 // Deployment refresh after restoring the Cloudflare GitHub integration (2026-12-06).
 const SOLANA_RPCS = [
-  "https://rpc.nodeflare.app/solana/public",
-  "https://api.mainnet-beta.solana.com",
   "https://solana-rpc.publicnode.com",
-  "https://solana.leorpc.com/?api_key=FREE",
-  "https://rpc.magicblock.app/mainnet"
+  "https://rpc.nodeflare.app/solana/public",
+  "https://api.mainnet.solana.com",
+  "https://public-solana-mainnet.rpcnode.dev",
+  "https://solana.leorpc.com/?api_key=FREE"
 ];
 const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
@@ -63,8 +63,9 @@ const MAX_WALLETS_PER_SCAN = 5;
 const MAX_TRANSACTIONS_PER_WALLET_PER_SCAN = 3;
 
 async function solanaRpc<T>(method: string, params: unknown[]): Promise<T> {
-  let lastError = "No Solana RPC endpoint was available.";
+  const failures: string[] = [];
   for (const endpoint of SOLANA_RPCS) {
+    const host = new URL(endpoint).host;
     try {
       const response = await fetch(endpoint, {
         method: "POST",
@@ -77,28 +78,30 @@ async function solanaRpc<T>(method: string, params: unknown[]): Promise<T> {
         })
       });
       if (!response.ok) {
-        lastError = `Solana RPC ${new URL(endpoint).host} returned HTTP ${response.status}.`;
-        if ([403, 408, 429, 500, 502, 503, 504].includes(response.status)) continue;
-        throw new Error(lastError);
+        const failure = `${host} HTTP ${response.status}`;
+        failures.push(failure);
+        if ([400, 403, 408, 429, 500, 502, 503, 504].includes(response.status)) continue;
+        throw new Error(`All Solana RPC providers failed for ${method}: ${failures.join("; ")}`);
       }
       const payload = await response.json() as RpcResponse<T>;
       if (payload.error) {
-        lastError = payload.error.message ?? `Solana RPC error ${payload.error.code ?? "unknown"}.`;
-        if ([-32601, -32602, -32000, -32004, -32005, -32429].includes(payload.error.code ?? 0)) continue;
-        throw new Error(lastError);
-      }
-      if (payload.result === undefined) throw new Error("Solana RPC returned no result.");
-      return payload.result;
-    } catch (error) {
-      lastError = error instanceof Error ? error.message : "Unknown Solana RPC error.";
-      if (lastError.includes("HTTP 403") || lastError.includes("HTTP 429") ||
-          lastError.includes("HTTP 5") || lastError.toLowerCase().includes("fetch failed")) {
+        failures.push(`${host} RPC ${payload.error.code ?? "unknown"}: ${payload.error.message ?? "unspecified error"}`);
+        // A shared public provider may reject a method or fail internally; try the next free provider.
         continue;
       }
-      throw error;
+      if (payload.result === undefined) {
+        failures.push(`${host} returned no result`);
+        continue;
+      }
+      return payload.result;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown network error";
+      if (message.startsWith("All Solana RPC providers failed")) throw error;
+      failures.push(`${host}: ${message}`);
+      continue;
     }
   }
-  throw new Error(lastError);
+  throw new Error(`All Solana RPC providers failed for ${method}: ${failures.join("; ") || "no response"}`);
 }
 
 function tokenAmount(balance: TokenBalance): number {
