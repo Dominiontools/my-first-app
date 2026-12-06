@@ -51,6 +51,8 @@ interface RpcResponse<T> {
 
 // Deployment refresh after restoring the Cloudflare GitHub integration (2026-12-06).
 const SOLANA_RPCS = [
+  // Official canonical hostname; keep the beta hostname as a separate fallback.
+  "https://api.mainnet.solana.com",
   "https://api.mainnet-beta.solana.com",
   "https://solana-rpc.publicnode.com",
   "https://public-solana-mainnet.rpcnode.dev",
