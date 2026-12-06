@@ -145,7 +145,7 @@ async function setWalletCursor(
 
 export async function countEnabledWallets(db: D1Database): Promise<number> {
   const row = await db.prepare(
-    "SELECT COUNT(*) AS count FROM wallet_watchlist WHERE enabled = 1 AND chain = 'solana'"
+    "SELECT COUNT(*) AS count FROM (SELECT wallet_address FROM wallet_watchlist WHERE enabled = 1 AND chain = 'solana' ORDER BY created_at ASC LIMIT 5)"
   ).first<{ count: number }>();
   return row?.count ?? 0;
 }
@@ -168,6 +168,10 @@ export async function scanWalletWatchlist(
 
   for (const wallet of rows.results ?? []) {
     try {
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet.wallet_address)) {
+        throw new Error("Invalid Solana wallet address in watchlist.");
+      }
+      const minimumBuyUsd = Math.max(100, Number(wallet.minimum_buy_usd) || 100);
       const signatures = await solanaRpc<SignatureInfo[]>(
         "getSignaturesForAddress",
         [wallet.wallet_address, { limit: 100, commitment: "confirmed" }]
@@ -198,7 +202,7 @@ export async function scanWalletWatchlist(
         result.transactionsChecked += 1;
         if (!transaction.meta.err) {
           const spentUsd = estimatedSpendUsd(transaction, wallet.wallet_address, solPriceUsd ?? 0);
-          if (spentUsd >= wallet.minimum_buy_usd) {
+          if (spentUsd >= minimumBuyUsd) {
             for (const received of tokenDeltas(transaction, wallet.wallet_address)) {
               await db.prepare(
                 "INSERT INTO agent_events (agent_id, event_type, symbol, decision, details_json) VALUES ('copy-watch', 'WALLET_BUY_OBSERVED', ?, 'FLAGGED_FOR_REVIEW', ?)"
@@ -209,7 +213,7 @@ export async function scanWalletWatchlist(
                 tokenAddress: received.mint,
                 tokenAmountReceived: received.delta,
                 estimatedBuyUsd: Number(spentUsd.toFixed(2)),
-                minimumBuyUsd: wallet.minimum_buy_usd,
+                minimumBuyUsd,
                 valuationMethod: "public Solana RPC native/stablecoin balance deltas",
                 observedAt: new Date().toISOString()
               })).run();
