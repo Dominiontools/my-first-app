@@ -1,3 +1,5 @@
+import { RISK_RULES } from "./risk-engine";
+
 export interface PaperPortfolio {
   id: number;
   starting_balance: number;
@@ -100,7 +102,7 @@ export async function createPaperBuy(
 
   const portfolio = await readPortfolio(db);
   const cashBasedBudget = portfolio.cash_balance * input.positionPercent / 100;
-  const marketCapBudget = input.marketCapUsd * 0.03;
+  const marketCapBudget = input.marketCapUsd * RISK_RULES.maximumPositionMarketCapPercent / 100;
   const budget = Math.min(cashBasedBudget, marketCapBudget);
   const fillPrice = input.priceUsd * (1 + PAPER_SLIPPAGE_RATE);
   const quantity = budget / (fillPrice * (1 + PAPER_FEE_RATE));
