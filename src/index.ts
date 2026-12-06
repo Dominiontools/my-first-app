@@ -9,6 +9,7 @@ import {
 } from "./paper-engine";
 import { RISK_RULES, validatePaperEntry, type EntryRiskInput } from "./risk-engine";
 import { evaluateSolanaCandidates } from "./strategy";
+import { countEnabledWallets, scanWalletWatchlist, type WalletWatchResult } from "./wallet-watch";
 import {
   getLatestSolanaTokens,
   getMajorMarkets,
@@ -74,6 +75,35 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/agents") {
       return json({ agents: AGENTS, count: AGENTS.length });
     }
+    if (request.method === "GET" && url.pathname === "/api/wallets/watchlist") {
+      if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
+      try {
+        const result = await env.DB.prepare(
+          "SELECT wallet_address, label, minimum_buy_usd, enabled, last_checked_at, created_at FROM wallet_watchlist ORDER BY created_at DESC LIMIT 100"
+        ).all();
+        return json({ count: result.results?.length ?? 0, wallets: result.results ?? [] });
+      } catch (error) {
+        return json({
+          error: "Wallet watchlist could not be loaded.",
+          detail: error instanceof Error ? error.message : "Unknown database error"
+        }, 500);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/wallets/events") {
+      if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
+      try {
+        const result = await env.DB.prepare(
+          "SELECT id, symbol, decision, details_json, created_at FROM agent_events WHERE agent_id = 'copy-watch' AND event_type = 'WALLET_BUY_OBSERVED' ORDER BY id DESC LIMIT 50"
+        ).all();
+        return json({ count: result.results?.length ?? 0, events: result.results ?? [] });
+      } catch (error) {
+        return json({
+          error: "Wallet activity events could not be loaded.",
+          detail: error instanceof Error ? error.message : "Unknown database error"
+        }, 500);
+      }
+    }
 
     if (request.method === "GET" && url.pathname === "/api/agents/status") {
       try {
@@ -104,6 +134,16 @@ export default {
           }
         };
         const btcHourlyChangePercent = major?.data.find((market) => market.symbol === "BTC")?.change1hPercent ?? null;
+        const walletWatchlistCount = env.DB ? await countEnabledWallets(env.DB) : 0;
+        const walletScanSnapshot = env.CACHE
+          ? await env.CACHE.get<WalletWatchResult>("system:last-wallet-scan", "json")
+          : null;
+        const walletWatchFeedHealthy = Boolean(
+          walletWatchlistCount > 0 &&
+          walletScanSnapshot &&
+          Date.now() - Date.parse(walletScanSnapshot.scannedAt) < 5 * 60 * 1000 &&
+          walletScanSnapshot.errors.length === 0
+        );
         const approvedCandidates = evaluateSolanaCandidates(
           solana?.data ?? [],
           safetyEvidence,
@@ -123,6 +163,8 @@ export default {
             solana: solana?.data ?? [],
             marketDataStale: !marketStatus.ok,
             databaseConfigured: Boolean(env.DB),
+            walletWatchlistCount,
+            walletWatchFeedHealthy,
             openPaperPositions,
             safetyChecks,
             approvedCandidatesCount: approvedCandidates.length
@@ -378,6 +420,26 @@ export default {
           getLatestSolanaTokens(env)
         ]);
         const marketStatus = getMarketDataStatus(major, solana);
+        let walletWatchResult: WalletWatchResult = {
+          walletsChecked: 0,
+          transactionsChecked: 0,
+          eventsFlagged: 0,
+          errors: [],
+          scannedAt: new Date().toISOString()
+        };
+        if (env.DB) {
+          try {
+            const solPriceUsd = major.data.find((market) => market.symbol === "SOL")?.priceUsd ?? null;
+            walletWatchResult = await scanWalletWatchlist(env.DB, solPriceUsd);
+          } catch (error) {
+            walletWatchResult.errors.push(error instanceof Error ? error.message : "Unknown wallet watch error");
+          }
+        }
+        if (env.CACHE) {
+          await env.CACHE.put("system:last-wallet-scan", JSON.stringify(walletWatchResult), {
+            expirationTtl: 3600
+          });
+        }
         const safetyResults = await Promise.allSettled(
           solana.data.slice(0, 3).map((token) => getSolanaTokenSafety(env, token.address))
         );
@@ -468,6 +530,7 @@ export default {
           majorMarkets: major.data.length,
           solanaProfiles: solana.data.length,
           safetyReports: safetyEvidence.length,
+          walletWatch: walletWatchResult,
           approvedCandidates: candidates.length,
           closedByStopLoss,
           openedTrade,
