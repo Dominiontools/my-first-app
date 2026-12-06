@@ -96,8 +96,8 @@ export function evaluateAgents(input: AgentRuntimeInput): {
       id: "sizer",
       name: "Position Sizer Agent",
       status: "ready",
-      summary: "Paper sizing rules are available: 5% standard and 8% strong signal. The 40% demonstration tier stays disabled.",
-      metrics: { standardPercent: 5, strongSignalPercent: 8, aggressiveTierEnabled: false }
+      summary: "Paper sizing uses 5% standard or 8% strong momentum; the Chief halves either tier when BTC drops 2.5% or more in one hour. Each order is capped at 3% of token market cap; the 40% tier stays disabled.",
+      metrics: { standardPercent: 5, strongSignalPercent: 8, btcRiskOffMultiplier: 0.5, maximumPositionMarketCapPercent: 3, aggressiveTierEnabled: false }
     },
     {
       id: "stop-loss",
