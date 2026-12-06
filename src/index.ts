@@ -223,7 +223,7 @@ export default {
         rules: RISK_RULES,
         entryGate: "VALIDATOR_GATED",
         simulationCosts: { feePercentPerSide: 0.10, slippagePercentPerSide: 0.20 },
-        note: "Paper-only defaults: $10,000 minimum liquidity, maximum 25% top-10 holder concentration, maximum RugCheck normalized score 40, 20% stop-loss trigger, 5%/8% sizing halved when BTC drops 2.5% or more in one hour, and each simulated order capped at 3% of token market cap. The 40% tier is disabled. The stop-loss is checked on the one-minute scan; gaps can produce worse fills. Missing or stale evidence blocks entries."
+        note: "Paper-only defaults: $10,000 minimum liquidity, maximum 25% top-10 holder concentration, maximum RugCheck normalized score 40, 20% stop-loss trigger, 5%/8% sizing halved when BTC drops 2.5% or more in one hour, and each simulated order capped at 3% of token market cap. The 40% tier is disabled. New entries are also blocked above 50% one-hour momentum or 15% five-minute momentum to reduce chasing sharp spikes. The stop-loss is checked on the one-minute scan; gaps can produce worse fills. Missing or stale evidence blocks entries."
       });
     }
 
@@ -278,7 +278,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/strategy") {
       return json({
         defaults: STRATEGY_DEFAULTS,
-        note: "Paper testing uses 5% standard and 8% strong-momentum sizing, halved when BTC falls 2.5% or more in one hour. Each order is additionally capped at 3% of the token market cap. The 40% tier is disabled. The 20% stop-loss is a trigger, not a guaranteed maximum loss; one-minute scans and price gaps can cause worse fills."
+        note: "Paper testing uses 5% standard and 8% strong-momentum sizing, halved when BTC falls 2.5% or more in one hour. Each order is additionally capped at 3% of the token market cap. The 40% tier is disabled. The paper scanner rejects tokens above 50% one-hour momentum or 15% five-minute momentum to reduce chasing sharp spikes. The 20% stop-loss is a trigger, not a guaranteed maximum loss; one-minute scans and price gaps can cause worse fills."
       });
     }
 
