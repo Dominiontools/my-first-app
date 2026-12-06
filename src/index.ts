@@ -218,7 +218,7 @@ export default {
         rules: RISK_RULES,
         entryGate: "VALIDATOR_GATED",
         simulationCosts: { feePercentPerSide: 0.10, slippagePercentPerSide: 0.20 },
-        note: "Paper-only defaults: $10,000 minimum liquidity, maximum 25% top-10 holder concentration, maximum RugCheck normalized score 40, 20% stop-loss trigger, 5%/8% sizing. The 40% tier is disabled. The stop-loss is checked on the one-minute scan; gaps can produce worse fills. Missing or stale evidence blocks entries."
+        note: "Paper-only defaults: $10,000 minimum liquidity, maximum 25% top-10 holder concentration, maximum RugCheck normalized score 40, 20% stop-loss trigger, 5%/8% sizing halved when BTC drops 2.5% or more in one hour, and each simulated order capped at 3% of token market cap. The 40% tier is disabled. The stop-loss is checked on the one-minute scan; gaps can produce worse fills. Missing or stale evidence blocks entries."
       });
     }
 
@@ -273,7 +273,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/strategy") {
       return json({
         defaults: STRATEGY_DEFAULTS,
-        note: "Demonstration settings are preserved for paper testing. The 40% sizing tier is highly aggressive and disabled by default. The 20% stop-loss is a trigger, not a guaranteed maximum loss; one-minute scans and price gaps can cause worse fills. Market-cap restriction remains unset."
+        note: "Paper testing uses 5% standard and 8% strong-momentum sizing, halved when BTC falls 2.5% or more in one hour. Each order is additionally capped at 3% of the token market cap. The 40% tier is disabled. The 20% stop-loss is a trigger, not a guaranteed maximum loss; one-minute scans and price gaps can cause worse fills."
       });
     }
 
@@ -533,6 +533,7 @@ export default {
               tokenAddress: nextCandidate.token.address,
               priceUsd: nextCandidate.token.priceUsd as number,
               positionPercent: nextCandidate.positionPercent,
+              marketCapUsd: nextCandidate.token.marketCapUsd as number,
               strategyReason: `All paper-entry checks passed. Liquidity ${nextCandidate.token.liquidityUsd ?? nextCandidate.safety.liquidityUsd ?? 0} USD; top-10 holders ${nextCandidate.safety.top10HolderPercent ?? 0}%; RugCheck ${nextCandidate.safety.riskScoreNormalized ?? "unknown"}; 1h ${nextCandidate.token.change1hPercent ?? 0}%; 5m ${nextCandidate.token.change5mPercent ?? 0}%.`,
               checks: {
                 marketDataFresh: true,
