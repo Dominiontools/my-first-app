@@ -1,4 +1,4 @@
-export interface CachedPayload {
+export interface CachedPayload<T> {
   data: T;
   cachedAt: string;
   stale: boolean;
@@ -13,12 +13,12 @@ interface KrakenTicker {
 }
 interface KrakenTickerResponse {
   error: string[];
-  result: Record;
+  result: Record<string, KrakenTicker>;
 }
 type KrakenCandle = [number, string, string, string, string, string, string, number];
 interface KrakenOhlcResponse {
   error: string[];
-  result: Record | number>;
+  result: Record<string, KrakenCandle[] | number>;
 }
 interface GeckoToken {
   id: string;
@@ -42,9 +42,9 @@ interface GeckoPool {
     pool_created_at?: string;
     base_token_price_usd?: string;
     quote_token_price_usd?: string;
-    volume_usd?: Record;
-    transactions?: Record;
-    price_change_percentage?: Record;
+    volume_usd?: Record<string, string>;
+    transactions?: Record<string, { buys?: number | string; sells?: number | string }>;
+    price_change_percentage?: Record<string, string>;
   };
   relationships?: {
     base_token?: { data?: { id?: string } };
@@ -92,24 +92,24 @@ export interface SolanaTokenMarket {
   icon: string | null;
 }
 type CacheBinding = {
-  get (key: string, type: "json"): Promise | null>;
-  put(key: string, value: string, options?: { expirationTtl?: number }): Promise | null>;
+  get<T>(key: string, type: "json"): Promise<T | null>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
 };
 export interface MarketEnv {
   CACHE?: CacheBinding;
 }
-async function cached (
+async function cached<T> (
   env: MarketEnv,
   key: string,
   ttlSeconds: number,
   source: string,
-  load: () => Promise
-): Promise | null> {
+  load: () => Promise<T>
+): Promise<CachedPayload<T>> {
   const cacheKey = `market:v1:${key}`;
   const previous = env.CACHE
-    ? await env.CACHE.get (cacheKey, "json")
+    ? await env.CACHE.get<CachedPayload<T>>(cacheKey, "json")
     : null;
-  if (previous && Date.now() - Date.parse(previous.cachedAt)  ttlSeconds * 1000) {
+  if (previous && Date.now() - Date.parse(previous.cachedAt) < ttlSeconds * 1000) {
     return { data: previous.data, cachedAt: previous.cachedAt, stale: false, source };
   }
   try {
@@ -128,7 +128,7 @@ async function cached (
     throw error;
   }
 }
-async function fetchJson  (url: string, headers: Record  = {}): Promise | null> {
+async function fetchJson<T> (url: string, headers: Record<string, string> = {}): Promise<T> {
   const response = await fetch(url, {
     headers: {
       accept: "application/json",
@@ -146,7 +146,7 @@ function numberOrNull (value: unknown): number | null {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
-export async function getMajorMarkets (env: MarketEnv): Promise | null> {
+export async function getMajorMarkets (env: MarketEnv): Promise<CachedPayload<MajorMarket[]>> {
   return cached (env, "majors:kraken", 60, "Kraken public spot API", async () => {
     const [tickerResponse, ohlcResponse] = await Promise.all([
       fetchJson (
@@ -196,7 +196,7 @@ export async function getMajorMarkets (env: MarketEnv): Promise | null> {
     );
   });
 }
-export async function getLatestSolanaTokens (env: MarketEnv): Promise | null> {
+export async function getLatestSolanaTokens (env: MarketEnv): Promise<CachedPayload<SolanaTokenMarket[]>> {
   return cached (env, "solana:geckoterminal-new-pools", 60, "GeckoTerminal public DEX API", async () => {
     const response = await fetchJson (
       "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?include=base_token,quote_token,dex",
@@ -204,7 +204,7 @@ export async function getLatestSolanaTokens (env: MarketEnv): Promise | null> {
     );
     const included = new Map((response.included ?? []).map((item) => [item.id, item]));
     const stableSymbols = new Set(["SOL", "WSOL", "USDC", "USDT", "USDS", "USD"]);
-    const tokensByAddress = new Map;
+    const tokensByAddress = new Map<string, SolanaTokenMarket>();
     for (const pool of response.data ?? []) {
       const attributes = pool.attributes;
       const baseId = pool.relationships?.base_token?.data?.id;
@@ -273,11 +273,11 @@ interface RugCheckReport {
   score_normalized?: number;
   score?: number;
   riskLevel?: string;
-  topHolders?: Array;
+  topHolders?: Array<{ pct?: number | string }>;
   totalHolders?: number;
   totalMarketLiquidity?: number;
   rugged?: boolean;
-  risks?: Array>;
+  risks?: Array<{ name?: string; level?: string; description?: string }>;
 }
 export interface SolanaTokenSafety {
   address: string;
@@ -292,12 +292,12 @@ export interface SolanaTokenSafety {
   totalHolders: number | null;
   liquidityUsd: number | null;
   rugged: boolean | null;
-  risks: Array>;
+  risks: Array<{ name: string; level: string; description: string }>;
 }
 export async function getSolanaTokenSafety (
   env: MarketEnv,
   address: string
-): Promise | null> {
+): Promise<CachedPayload<SolanaTokenSafety>> {
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
     throw new Error("Invalid Solana token mint address.");
   }
@@ -343,14 +343,14 @@ export async function getSolanaTokenSafety (
 interface GeckoSimplePriceResponse {
   data?: {
     attributes?: {
-      token_prices?: Record;
+      token_prices?: Record<string, string>;
     };
   };
 }
 export async function getSolanaTokenPrices (
   env: MarketEnv,
   addresses: string[]
-): Promise | null> {
+): Promise<CachedPayload<Record<string, number>>> {
   const unique = Array.from(new Set(addresses)).filter((address) =>
     /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)
   ).slice(0, 30).sort();
@@ -382,8 +382,8 @@ export async function getSolanaTokenPrices (
   );
 }
 export function getMarketDataStatus (
-  major: CachedPayload | null>,
-  solana: CachedPayload | null>
+  major: CachedPayload<MajorMarket[]>,
+  solana: CachedPayload<SolanaTokenMarket[]>
 ) {
   return {
     ok: !major.stale && !solana.stale,
