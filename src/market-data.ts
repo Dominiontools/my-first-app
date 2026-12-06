@@ -253,7 +253,7 @@ async function getDexScreenerLatestTokens(): Promise<SolanaTokenMarket[]> {
     const profile = profileByAddress.get(address);
     const h24 = pair.txns?.h24;
     return {
-      chain: "solana",
+      chain: "solana" as const,
       address,
       name: token.name,
       symbol: token.symbol,
