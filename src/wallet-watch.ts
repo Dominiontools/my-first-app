@@ -51,7 +51,8 @@ interface RpcResponse<T> {
 const SOLANA_RPCS = [
   "https://api.mainnet-beta.solana.com",
   "https://solana-rpc.publicnode.com",
-  "https://public-solana-mainnet.rpcnode.dev"
+  "https://solana.leorpc.com/?api_key=FREE",
+  "https://rpc.magicblock.app/mainnet"
 ];
 const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
@@ -81,7 +82,7 @@ async function solanaRpc<T>(method: string, params: unknown[]): Promise<T> {
       const payload = await response.json() as RpcResponse<T>;
       if (payload.error) {
         lastError = payload.error.message ?? `Solana RPC error ${payload.error.code ?? "unknown"}.`;
-        if (payload.error.code === -32005 || payload.error.code === -32004 || payload.error.code === -32429) continue;
+        if ([-32601, -32602, -32000, -32004, -32005, -32429].includes(payload.error.code ?? 0)) continue;
         throw new Error(lastError);
       }
       if (payload.result === undefined) throw new Error("Solana RPC returned no result.");
