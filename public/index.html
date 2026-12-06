@@ -1,0 +1,80 @@
+!doctype html>
+html lang="en">
+head>
+meta charset="utf-8">
+meta name="viewport" content="width=device-width,initial-scale=1">
+meta name="theme-color" content="#0b1020">
+title>Dominion Grok — Trading Desk/title>
+style>
+:root{color-scheme:dark;--bg:#080d18;--panel:#111a2b;--panel2:#172238;--line:#26354d;--text:#edf3ff;--muted:#93a4bd;--green:#35d49a;--red:#ff7185;--gold:#f3c86a;--blue:#7caeff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1000px 500px at 80% -10%,#1b2a48 0%,transparent 65%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1440px;margin:auto;padding:24px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.brand{display:flex;align-items:center;gap:12px}.mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,#f2c96d,#b47a2e);display:grid;place-items:center;color:#101726;font-weight:900;font-size:20px}.brand h1{font-size:20px;letter-spacing:.08em;margin:0}.brand p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.pill{border:1px solid var(--line);background:#101a2b;border-radius:999px;padding:7px 12px;color:var(--muted);font-size:12px}.pill strong{color:var(--green)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}.card{background:linear-gradient(180deg,rgba(22,34,55,.96),rgba(14,23,39,.96));border:1px solid var(--line);border-radius:16px;padding:17px;min-width:0}.metric-label{color:var(--muted);font-size:12px}.metric{font-size:26px;font-weight:750;letter-spacing:-.04em;margin-top:7px}.sub{font-size:12px;color:var(--muted);margin-top:4px}
+.section{margin-top:16px}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 10px}.section-head h2{font-size:15px;margin:0}.section-head span{color:var(--muted);font-size:12px}
+.cols{display:grid;grid-template-columns:1.25fr .75fr;gap:14px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:10px 9px;border-bottom:1px solid rgba(56,73,100,.45)}th{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}td{font-size:12px}.symbol{font-weight:700}.muted{color:var(--muted)}.positive{color:var(--green)}.negative{color:var(--red)}
+.status{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 8px;font-size:11px;color:var(--muted)}.dot{width:6px;height:6px;border-radius:50%;background:var(--muted)}.status.ready .dot{background:var(--green)}.status.blocked .dot{background:var(--red)}.status.waiting_for_data .dot{background:var(--gold)}.status.disabled .dot{background:#74839b}
+.agent{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 0;border-bottom:1px solid rgba(56,73,100,.45)}.agent:last-child{border:0}.agent strong{display:block;font-size:12px}.agent small{display:block;color:var(--muted);font-size:11px;margin-top:3px;max-width:390px}
+.warning{border:1px solid #745d2b;background:rgba(111,83,24,.16);color:#f6d98c;border-radius:12px;padding:12px 14px;margin:14px 0;font-size:12px}
+.footer{color:var(--muted);font-size:11px;text-align:center;padding:24px 0 8px}.refresh{cursor:pointer;border:1px solid var(--line);border-radius:9px;background:#172238;color:var(--text);padding:8px 12px;font:inherit;font-size:12px}.refresh:active{transform:translateY(1px)}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:1fr}}
+@media(max-width:520px){main{padding:14px}.grid{gap:9px}.card{padding:13px}.metric{font-size:22px}.brand h1{font-size:17px}}
+/style>
+/head>
+/body>
+/main>
+/header class="top">
+/div class="brand">/div class="mark">D/div>div>h1>DOMINION GROK/h1>p>Autonomous market intelligence · paper trading desk/p>/div>/div>
+/div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">span class="pill">strong>● PAPER MODE/strong> · Real trading disabled/span>button class="refresh" id="refresh">Refresh data/button>/div>
+/header>
+/div class="warning" id="gate-warning">No Solana token has passed every configured safety filter yet. The desk will keep paper entries blocked until a candidate passes all checks./div>
+/section class="grid">
+/div class="card">div class="metric-label">Paper starting balance/div>div class="metric" id="starting">$20.00/div>div class="sub">Simulated USD portfolio/div>/div>
+/div class="card">div class="metric-label">Available paper cash/div>div class="metric" id="cash">—/div>div class="sub" id="portfolio-time">Waiting for database/div>/div>
+/div class="card">div class="metric-label">Open paper positions/div>div class="metric" id="open">—/div>div class="sub">No real assets are held/div>/div>
+/div class="card">div class="metric-label">Closed paper trades/div>div class="metric" id="closed">—/div>div class="sub">Simulated trade history/div>/div>
+/section>
+/section class="section card">
+/div class="section-head">h2>Major markets/h2>span id="major-source">Kraken public data/span>/div>
+/div class="table-wrap">table>thead>tr>th>Asset/th>th>Price/th>th>24h/th>th>24h volume/th>th>High/th>th>Low/th>/tr>/thead>tbody id="majors">tr>td colspan="6" class="muted">Loading market data…/td>/tr>/tbody>/table>/div>
+/section>
+/section class="section card">
+/div class="section-head">h2>Solana token scanner/h2>span id="solana-count">Discovering latest profiles…/span>/div>
+/div class="table-wrap">table>thead>tr>th>Token/th>th>Price/th>th>24h/th>th>Liquidity/th>th>24h volume/th>th>Market cap/th>th>DEX/th>/tr>/thead>tbody id="tokens">tr>td colspan="7" class="muted">Loading latest Solana tokens…/td>/tr>/tbody>/table>/div>
+/section>
+/div class="cols section">
+/section class="card">
+/div class="section-head">h2>Agent control room/h2>span id="agent-count">12 agents/span>/div>
+/div id="agents">div class="muted">Loading agent status…/div>/div>
+/section>
+/section class="card">
+/div class="section-head">h2>Paper trade history/h2>span id="trade-count">Latest 100/span>/div>
+/div class="table-wrap">table>thead>tr>th>Asset/th>th>Side/th>th>Qty/th>th>Entry/th>th>Status/th>/tr>/thead>tbody id="trades">tr>td colspan="5" class="muted">Loading trades…/td>/tr>/tbody>/table>/div>
+/div class="section-head" style="margin-top:20px">h2>System status/h2>span id="updated">Connecting…/span>/div>
+/div id="system" class="muted">Checking services…/div>
+/section>
+/div>
+/footer class="footer">Dominion Grok · Public market data · Paper trading only · Market data may be delayed or incomplete./footer>
+/main>
+/script>
+const el = (id) => document.getElementById(id);
+const money = (v) => v == null || !Number.isFinite(Number(v)) ? "—" : "$" + Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)
+1?8:2});
+const pct = (v) => v == null || !Number.isFinite(Number(v)) ? "—" : (Number(v)>0?"+":"") + Number(v).toFixed(2) + "%";
+const cell = (tr, value, cls="") => { const td=document.createElement("td"); td.textContent=value==null?"—":String(value); if(cls)td.className=cls; tr.appendChild(td); };
+const row = (parent, values) => { const tr=document.createElement("tr"); values.forEach(v=>cell(tr,v)); parent.appendChild(tr); };
+async function get(path){const r=await fetch(path,{cache:"no-store"});if(!r.ok)throw new Error(path+" returned "+r.status);return r.json()};
+function statusLabel(s){return s==="ready"?"READY":s==="blocked"?"BLOCKED":s==="disabled"?"DISABLED":"WAITING"};
+function renderMajors(items){const body=el("majors");body.replaceChildren();if(!items?.length){row(body,["No major-market data","","","","",""]);return;}items.forEach(m=>{const tr=document.createElement("tr");cell(tr,m.symbol+" / USDT","symbol");cell(tr,money(m.priceUsd));cell(tr,pct(m.change24hPercent),Number(m.change24hPercent)
+0?"positive":"negative");cell(tr,money(m.volume24hUsd));cell(tr,money(m.high24h));cell(tr,money(m.low24h));body.appendChild(tr);});};
+function renderTokens(items){const body=el("tokens");body.replaceChildren();if(!items?.length){row(body,["No Solana profiles returned","","","","",""]);return;}items.forEach(t=>{const tr=document.createElement("tr");cell(tr,(t.symbol||"UNKNOWN")+" · "+(t.name||"Unknown"),"symbol");cell(tr,money(t.priceUsd));cell(tr,pct(t.change24hPercent),Number(t.change24hPercent)
+0?"positive":"negative");cell(tr,money(t.liquidityUsd));cell(tr,money(t.volume24hUsd));cell(tr,money(t.marketCapUsd));cell(tr,t.dex||"-");body.appendChild(tr);});};
+function renderAgents(items){const root=el("agents");root.replaceChildren();(items||[]).forEach(a=>{const item=document.createElement("div");item.className="agent";const left=document.createElement("div");const name=document.createElement("strong");name.textContent=a.name;const desc=document.createElement("small");desc.textContent=a.summary;left.append(name,desc);const badge=document.createElement("span");badge.className="status "+a.status;const dot=document.createElement("i");dot.className="dot";badge.appe d(dot,document.createTextNode(statusLabel(a.status)));item.append(left,badge);root.appendChild(item);});};
+function renderTrades(items){const body=el("trades");body.replaceChildren();if(!items?.length){row(body,["No paper trades yet","","","","",""]);return;}items.slice(0,20).forEach(t=>{const tr=document.createElement("tr");cell(tr,t.symbol,"symbol");cell(tr,t.side);cell(tr,Number(t.quantity).toPrecision(5));cell(tr,money(t.entry_price));cell(tr,t.status);body.appendChild(tr);});};
+async function refresh(){el("updated").textContent="Updating…";el("refresh").disabled=true;try{const markets=await get("/api/markets/overview");const [agents,portfolio,trades]=await Promise.all([get("/api/agents/status"),get("/api/paper/portfolio"),get("/api/paper/trades?limit=100")]);renderMajors(markets.majors);renderTokens(markets.solana?.markets);renderAgents(agents.agents);renderTrades(trades.trades);el("solana-count").textContent=(markets.solana?.count||0)+" token profiles · GeckoTerminal";el("agent-count").textContent=(agents.agents||[]).length+" agents";el("starting").textContent=money(portfolio.portfolio?.starting_balance);el("cash").textContent=money(portfolio.portfolio?.cash_balance);el("open").textContent=portfolio.openTrades??0;el("closed").textContent=portfolio.closedTrades??0;el("portfolio-time").textContent="Updated "+new Date(portfolio.portfolio.updated_at).toLocaleTimeString();const closed=agents.paperEntryGate==="CLOSED";el("gate-warning").style.display=closed?"block":"none";el("system").textContent="Market feeds: "+(markets.status?.ok?"fresh":"stale or partial")+" · D1 database: connected · KV cache: active · Paper entries: "+(closed?"blocked":"enabled");el("updated").textContent="Updated "+new Date().toLocaleTimeString();}catch(e){el("updated").textContent="Connection error";el("system").textContent=e.message;}finally{el("refresh").disabled=false;}
+};
+el("refresh").addEventListener("click",refresh);refresh();setInterval(refresh,30000);
+/script>
+/body>
+/html>
