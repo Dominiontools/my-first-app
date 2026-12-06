@@ -1,0 +1,229 @@
+export interface WalletWatchResult {
+  walletsChecked: number;
+  transactionsChecked: number;
+  eventsFlagged: number;
+  errors: string[];
+  scannedAt: string;
+}
+
+interface WalletWatchRow {
+  wallet_address: string;
+  label: string | null;
+  minimum_buy_usd: number;
+  last_signature: string | null;
+}
+
+interface SignatureInfo {
+  signature: string;
+  err: unknown;
+}
+
+interface TokenBalance {
+  mint: string;
+  owner?: string;
+  uiTokenAmount?: {
+    uiAmount?: number | null;
+    uiAmountString?: string;
+  };
+}
+
+interface ParsedTransaction {
+  transaction?: {
+    message?: {
+      accountKeys?: Array<string | { pubkey?: string }>;
+    };
+  };
+  meta?: {
+    err?: unknown;
+    fee?: number;
+    preBalances?: number[];
+    postBalances?: number[];
+    preTokenBalances?: TokenBalance[];
+    postTokenBalances?: TokenBalance[];
+  } | null;
+}
+
+interface RpcResponse<T> {
+  result?: T;
+  error?: { code?: number; message?: string };
+}
+
+const SOLANA_RPC = "https://api.mainnet-beta.solana.com";
+const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
+const MAX_WALLETS_PER_SCAN = 5;
+const MAX_TRANSACTIONS_PER_WALLET_PER_SCAN = 3;
+
+async function solanaRpc<T>(method: string, params: unknown[]): Promise<T> {
+  const response = await fetch(SOLANA_RPC, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: "dominion-grok",
+      method,
+      params
+    })
+  });
+  if (!response.ok) throw new Error(`Solana RPC returned HTTP ${response.status}.`);
+  const payload = await response.json() as RpcResponse<T>;
+  if (payload.error) {
+    throw new Error(payload.error.message ?? `Solana RPC error ${payload.error.code ?? "unknown"}.`);
+  }
+  if (payload.result === undefined) throw new Error("Solana RPC returned no result.");
+  return payload.result;
+}
+
+function tokenAmount(balance: TokenBalance): number {
+  const raw = balance.uiTokenAmount?.uiAmountString ?? balance.uiTokenAmount?.uiAmount ?? 0;
+  const amount = Number(raw);
+  return Number.isFinite(amount) ? amount : 0;
+}
+
+function tokenDeltas(transaction: ParsedTransaction, walletAddress: string) {
+  const pre = new Map<string, number>();
+  const post = new Map<string, number>();
+  for (const balance of transaction.meta?.preTokenBalances ?? []) {
+    if (balance.owner === walletAddress) pre.set(balance.mint, (pre.get(balance.mint) ?? 0) + tokenAmount(balance));
+  }
+  for (const balance of transaction.meta?.postTokenBalances ?? []) {
+    if (balance.owner === walletAddress) post.set(balance.mint, (post.get(balance.mint) ?? 0) + tokenAmount(balance));
+  }
+  const mints = new Set([...pre.keys(), ...post.keys()]);
+  return Array.from(mints).map((mint) => ({
+    mint,
+    delta: (post.get(mint) ?? 0) - (pre.get(mint) ?? 0)
+  })).filter((item) =>
+    item.delta > 0 && item.mint !== USDC_MINT && item.mint !== USDT_MINT && item.mint !== WRAPPED_SOL_MINT
+  );
+}
+
+function estimatedSpendUsd(
+  transaction: ParsedTransaction,
+  walletAddress: string,
+  solPriceUsd: number
+): number {
+  const pre = new Map<string, number>();
+  const post = new Map<string, number>();
+  for (const balance of transaction.meta?.preTokenBalances ?? []) {
+    if (balance.owner === walletAddress) pre.set(balance.mint, (pre.get(balance.mint) ?? 0) + tokenAmount(balance));
+  }
+  for (const balance of transaction.meta?.postTokenBalances ?? []) {
+    if (balance.owner === walletAddress) post.set(balance.mint, (post.get(balance.mint) ?? 0) + tokenAmount(balance));
+  }
+  const stablecoinSpend = [USDC_MINT, USDT_MINT].reduce((sum, mint) =>
+    sum + Math.max(0, (pre.get(mint) ?? 0) - (post.get(mint) ?? 0)), 0
+  );
+
+  const accountKeys = transaction.transaction?.message?.accountKeys ?? [];
+  const walletIndex = accountKeys.findIndex((key) =>
+    typeof key === "string" ? key === walletAddress : key.pubkey === walletAddress
+  );
+  let solSpendUsd = 0;
+  if (walletIndex >= 0 && Number.isFinite(solPriceUsd) && solPriceUsd > 0) {
+    const before = transaction.meta?.preBalances?.[walletIndex] ?? 0;
+    const after = transaction.meta?.postBalances?.[walletIndex] ?? 0;
+    const fee = walletIndex === 0 ? transaction.meta?.fee ?? 0 : 0;
+    solSpendUsd = Math.max(0, before - after - fee) / 1_000_000_000 * solPriceUsd;
+  }
+
+  // Use the larger estimate rather than adding both paths, avoiding double-counting
+  // a swap that routes through both a stablecoin and wrapped SOL.
+  return Math.max(stablecoinSpend, solSpendUsd);
+}
+
+async function setWalletCursor(
+  db: D1Database,
+  walletAddress: string,
+  signature: string | null
+): Promise<void> {
+  await db.prepare(
+    "UPDATE wallet_watchlist SET last_signature = COALESCE(?, last_signature), last_checked_at = CURRENT_TIMESTAMP WHERE wallet_address = ?"
+  ).bind(signature, walletAddress).run();
+}
+
+export async function countEnabledWallets(db: D1Database): Promise<number> {
+  const row = await db.prepare(
+    "SELECT COUNT(*) AS count FROM wallet_watchlist WHERE enabled = 1 AND chain = 'solana'"
+  ).first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
+export async function scanWalletWatchlist(
+  db: D1Database,
+  solPriceUsd: number | null
+): Promise<WalletWatchResult> {
+  const scannedAt = new Date().toISOString();
+  const result: WalletWatchResult = {
+    walletsChecked: 0,
+    transactionsChecked: 0,
+    eventsFlagged: 0,
+    errors: [],
+    scannedAt
+  };
+  const rows = await db.prepare(
+    "SELECT wallet_address, label, minimum_buy_usd, last_signature FROM wallet_watchlist WHERE enabled = 1 AND chain = 'solana' ORDER BY created_at ASC LIMIT ?"
+  ).bind(MAX_WALLETS_PER_SCAN).all<WalletWatchRow>();
+
+  for (const wallet of rows.results ?? []) {
+    try {
+      const signatures = await solanaRpc<SignatureInfo[]>(
+        "getSignaturesForAddress",
+        [wallet.wallet_address, { limit: 100, commitment: "confirmed" }]
+      );
+      result.walletsChecked += 1;
+      const latest = signatures[0]?.signature ?? null;
+      if (!wallet.last_signature) {
+        await setWalletCursor(db, wallet.wallet_address, latest);
+        continue;
+      }
+      const cursorIndex = signatures.findIndex((item) => item.signature === wallet.last_signature);
+      if (cursorIndex < 0 && latest !== wallet.last_signature) {
+        throw new Error("Stored signature is older than the 100-transaction lookback; cursor was not advanced.");
+      }
+      const pending = signatures.slice(0, Math.max(0, cursorIndex)).reverse()
+        .slice(0, MAX_TRANSACTIONS_PER_WALLET_PER_SCAN);
+
+      for (const signatureInfo of pending) {
+        if (signatureInfo.err) {
+          await setWalletCursor(db, wallet.wallet_address, signatureInfo.signature);
+          continue;
+        }
+        const transaction = await solanaRpc<ParsedTransaction | null>(
+          "getTransaction",
+          [signatureInfo.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]
+        );
+        if (!transaction?.meta) throw new Error("A wallet transaction could not be loaded; its cursor was left unchanged.");
+        result.transactionsChecked += 1;
+        if (!transaction.meta.err) {
+          const spentUsd = estimatedSpendUsd(transaction, wallet.wallet_address, solPriceUsd ?? 0);
+          if (spentUsd >= wallet.minimum_buy_usd) {
+            for (const received of tokenDeltas(transaction, wallet.wallet_address)) {
+              await db.prepare(
+                "INSERT INTO agent_events (agent_id, event_type, symbol, decision, details_json) VALUES ('copy-watch', 'WALLET_BUY_OBSERVED', ?, 'FLAGGED_FOR_REVIEW', ?)"
+              ).bind(received.mint.slice(0, 20), JSON.stringify({
+                walletAddress: wallet.wallet_address,
+                walletLabel: wallet.label,
+                signature: signatureInfo.signature,
+                tokenAddress: received.mint,
+                tokenAmountReceived: received.delta,
+                estimatedBuyUsd: Number(spentUsd.toFixed(2)),
+                minimumBuyUsd: wallet.minimum_buy_usd,
+                valuationMethod: "public Solana RPC native/stablecoin balance deltas",
+                observedAt: new Date().toISOString()
+              })).run();
+              result.eventsFlagged += 1;
+            }
+          }
+        }
+        await setWalletCursor(db, wallet.wallet_address, signatureInfo.signature);
+      }
+      await setWalletCursor(db, wallet.wallet_address, null);
+    } catch (error) {
+      result.errors.push(`${wallet.wallet_address.slice(0, 6)}…: ${error instanceof Error ? error.message : "Unknown wallet scan error"}`);
+      await setWalletCursor(db, wallet.wallet_address, null).catch(() => undefined);
+    }
+  }
+  return result;
+}
