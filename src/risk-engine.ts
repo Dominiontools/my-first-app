@@ -60,19 +60,19 @@ export function validatePaperEntry(input: EntryRiskInput): EntryRiskResult {
   const missingEvidence: string[] = [];
 
   if (!input.marketDataFresh) reasons.push("Market data is stale.");
-  if (input.priceUsd === null || !Number.isFinite(input.priceUsd) || input.priceUsd &lt;= 0) {
+  if (input.priceUsd === null || !Number.isFinite(input.priceUsd) || input.priceUsd <= 0) {
     missingEvidence.push("A valid current token price is required.");
   }
 
   if (input.liquidityUsd === null) {
     missingEvidence.push("Token liquidity data is unavailable.");
-  } else if (input.liquidityUsd &lt; RISK_RULES.minimumLiquidityUsd) {
+  } else if (input.liquidityUsd < RISK_RULES.minimumLiquidityUsd) {
     reasons.push("Token liquidity is below the $10,000 paper-entry minimum.");
   }
 
   if (input.top10HolderPercent === null) {
     missingEvidence.push("Holder distribution data is unavailable.");
-  } else if (input.top10HolderPercent &gt; RISK_RULES.maximumTop10HolderPercent) {
+  } else if (input.top10HolderPercent > RISK_RULES.maximumTop10HolderPercent) {
     reasons.push("Top-10 holder concentration exceeds the 25% paper-entry maximum.");
   }
 
@@ -97,27 +97,27 @@ export function validatePaperEntry(input: EntryRiskInput): EntryRiskResult {
 
   if (input.rugCheckScoreNormalized === null) {
     missingEvidence.push("A normalized RugCheck score is unavailable.");
-  } else if (input.rugCheckScoreNormalized &gt; RISK_RULES.maximumRugCheckScoreNormalized) {
+  } else if (input.rugCheckScoreNormalized > RISK_RULES.maximumRugCheckScoreNormalized) {
     reasons.push("RugCheck score exceeds the maximum accepted paper-entry risk score.");
   }
 
   if (RISK_RULES.maximumMarketCapUsd !== null) {
     if (input.marketCapUsd === null) missingEvidence.push("Market-cap data is unavailable.");
-    else if (input.marketCapUsd &gt; RISK_RULES.maximumMarketCapUsd) {
+    else if (input.marketCapUsd > RISK_RULES.maximumMarketCapUsd) {
       reasons.push("Market cap exceeds the configured maximum.");
     }
   }
 
   if (input.btcHourlyChangePercent === null) {
     missingEvidence.push("BTC one-hour change is unavailable.");
-  } else if (input.btcHourlyChangePercent &lt;= -RISK_RULES.btcHourlyDropTriggerPercent) {
+  } else if (input.btcHourlyChangePercent <= -RISK_RULES.btcHourlyDropTriggerPercent) {
     reasons.push("BTC has crossed the hourly risk-off threshold.");
   }
 
   if (input.trendPass === null) missingEvidence.push("Trend confirmation is unavailable.");
   else if (!input.trendPass) reasons.push("Trend confirmation failed.");
 
-  const approved = reasons.length === 0 &amp;&amp; missingEvidence.length === 0;
+  const approved = reasons.length === 0 && missingEvidence.length === 0;
   return {
     approved,
     positionTiersAllowed: approved
