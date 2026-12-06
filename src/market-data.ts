@@ -153,7 +153,7 @@ export async function getMajorMarkets (env: MarketEnv): Promise<CachedPayload<Ma
         "https://api.kraken.com/0/public/Ticker?pair=XBTUSD%2CETHUSD%2CSOLUSD"
       ),
       fetchJson<KrakenOhlcResponse> (
-        "https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=60"
+        "https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1"
       )
     ]);
     if (tickerResponse.error.length) {
@@ -163,8 +163,14 @@ export async function getMajorMarkets (env: MarketEnv): Promise<CachedPayload<Ma
       throw new Error(`Kraken OHLC error: ${ohlcResponse.error.join(", ")}`);
     }
     const btcCandles = Object.values(ohlcResponse.result).find(Array.isArray) as KrakenCandle[] | undefined;
-    const lastBtcCandle = btcCandles?.[btcCandles.length - 1];
-    const btcHourOpen = lastBtcCandle ? Number(lastBtcCandle[1]) : null;
+    const oneHourAgo = Math.floor(Date.now() / 1000) - 60 * 60;
+    // Use the one-minute candle nearest to (but not newer than) one hour ago.
+    // The last Kraken candle is still forming, so using its open would measure
+    // only the current clock hour rather than a rolling one-hour move.
+    const referenceCandle = btcCandles
+      ?.filter((candle) => Number(candle[0]) <= oneHourAgo)
+      .at(-1);
+    const btcHourReference = referenceCandle ? Number(referenceCandle[4]) : null;
     const definitions = [
       { symbol: "BTC", pair: "XXBTZUSD" },
       { symbol: "ETH", pair: "XETHZUSD" },
@@ -180,8 +186,8 @@ export async function getMajorMarkets (env: MarketEnv): Promise<CachedPayload<Ma
         symbol: definition.symbol,
         pair: `${definition.symbol}/USD`,
         priceUsd,
-        change1hPercent: definition.symbol === "BTC" && btcHourOpen && btcHourOpen > 0
-          ? ((priceUsd - btcHourOpen) / btcHourOpen) * 100
+        change1hPercent: definition.symbol === "BTC" && btcHourReference && btcHourReference > 0
+          ? ((priceUsd - btcHourReference) / btcHourReference) * 100
           : null,
         change24hPercent: open24h > 0 ? ((priceUsd - open24h) / open24h) * 100 : 0,
         high24h: numberOrNull(ticker.h[1]),
