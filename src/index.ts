@@ -18,13 +18,13 @@ import {
 } from "./market-data";
 
 interface Env {
-  AI?: { run: (model: string, input: Record&lt;string, unknown&gt;) =&gt; Promise&lt;unknown&gt; };
+  AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> };
   DB?: D1Database;
   CACHE?: KVNamespace;
   ASSETS?: Fetcher;
 }
 
-const json = (data: unknown, status = 200) =&gt;
+const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data, null, 2), {
     status,
     headers: {
@@ -35,7 +35,7 @@ const json = (data: unknown, status = 200) =&gt;
   });
 
 export default {
-  async fetch(request: Request, env: Env): Promise&lt;Response&gt; {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS") {
@@ -49,7 +49,7 @@ export default {
       });
     }
 
-    if (request.method === "GET" &amp;&amp; url.pathname === "/") {
+    if (request.method === "GET" && url.pathname === "/") {
       if (env.ASSETS) return env.ASSETS.fetch(request);
       return json({
         name: "Dominion Grok",
@@ -59,7 +59,7 @@ export default {
       });
     }
 
-    if (request.method === "GET" &amp;&amp; url.pathname === "/api/health") {
+    if (request.method === "GET" && url.pathname === "/api/health") {
       return json({
         ok: true,
         project: "dominion-grok",
@@ -71,11 +71,11 @@ export default {
       });
     }
 
-    if (request.method === "GET" &amp;&amp; url.pathname === "/api/agents") {
+    if (request.method === "GET" && url.pathname === "/api/agents") {
       return json({ agents: AGENTS, count: AGENTS.length });
     }
 
-    if (request.method === "GET" &amp;&amp; url.pathname === "/api/agents/status") {
+    if (request.method === "GET" && url.pathname === "/api/agents/status") {
       try {
         const [majorResult, solanaResult] = await Promise.allSettled([
           getMajorMarkets(env),
@@ -84,16 +84,16 @@ export default {
         const major = majorResult.status === "fulfilled" ? majorResult.value : null;
         const solana = solanaResult.status === "fulfilled" ? solanaResult.value : null;
         const safetyResults = await Promise.allSettled(
-          (solana?.data ?? []).slice(0, 3).map((token) =&gt; getSolanaTokenSafety(env, token.address))
+          (solana?.data ?? []).slice(0, 3).map((token) => getSolanaTokenSafety(env, token.address))
         );
         const safetyEvidence = safetyResults
-          .filter((result): result is PromiseFulfilledResult&lt;Awaited&lt;ReturnType&lt;typeof getSolanaTokenSafety&gt;&gt;&gt; =&gt;
+          .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof getSolanaTokenSafety>>> =>
             result.status === "fulfilled"
           )
-          .map((result) =&gt; ({ report: result.value.data, stale: result.value.stale }));
-        const safetyChecks = safetyEvidence.map((item) =&gt; item.report);
+          .map((result) => ({ report: result.value.data, stale: result.value.stale }));
+        const safetyChecks = safetyEvidence.map((item) => item.report);
         const marketStatus = {
-          ok: Boolean(major &amp;&amp; solana &amp;&amp; !major.stale &amp;&amp; !solana.stale),
+          ok: Boolean(major && solana && !major.stale && !solana.stale),
           staleSources: [
             ...(major?.stale ? [major.source] : []),
             ...(solana?.stale ? [solana.source] : [])
@@ -103,7 +103,7 @@ export default {
             solana: solanaResult.status === "rejected" ? String(solanaResult.reason) : null
           }
         };
-        const btcHourlyChangePercent = major?.data.find((market) =&gt; market.symbol === "BTC")?.change1hPercent ?? null;
+        const btcHourlyChangePercent = major?.data.find((market) => market.symbol === "BTC")?.change1hPercent ?? null;
         const approvedCandidates = evaluateSolanaCandidates(
           solana?.data ?? [],
           safetyEvidence,
@@ -114,7 +114,7 @@ export default {
         if (env.DB) {
           const row = await env.DB.prepare(
             "SELECT COUNT(*) AS count FROM paper_trades WHERE status = 'OPEN'"
-          ).first&lt;{ count: number }&gt;();
+          ).first<{ count: number }>();
           openPaperPositions = row?.count ?? 0;
         }
         return json({
@@ -129,7 +129,7 @@ export default {
           }),
           marketStatus,
           safetyChecks,
-          approvedCandidates: approvedCandidates.map((candidate) =&gt; ({
+          approvedCandidates: approvedCandidates.map((candidate) => ({
             symbol: candidate.token.symbol,
             address: candidate.token.address,
             priceUsd: candidate.token.priceUsd,
@@ -147,7 +147,7 @@ export default {
       }
     }
 
-    if (request.method === "GET" &amp;&amp; url.pathname === "/api/risk/rules") {
+    if (request.method === "GET" && url.pathname === "/api/risk/rules") {
       return json({
         rules: RISK_RULES,
         entryGate: "VALIDATOR_GATED",
@@ -156,7 +156,7 @@ export default {
       });
     }
 
-    if (request.method === "POST" &amp;&amp; url.pathname === "/api/risk/validate") {
+    if (request.method === "POST" && url.pathname === "/api/risk/validate") {
       let body: EntryRiskInput;
       try {
         body = await request.json() as EntryRiskInput;
@@ -166,16 +166,16 @@ export default {
       return json(validatePaperEntry(body));
     }
 
-    if (request.method === "GET" &amp;&amp; url.pathname === "/api/paper/portfolio") {
+    if (request.method === "GET" && url.pathname === "/api/paper/portfolio") {
       if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
       try {
         const portfolio = await readPortfolio(env.DB);
         const open = await env.DB.prepare(
           "SELECT COUNT(*) AS count FROM paper_trades WHERE status = 'OPEN'"
-        ).first&lt;{ count: number }&gt;();
+        ).first<{ count: number }>();
         const closed = await env.DB.prepare(
           "SELECT COUNT(*) AS count FROM paper_trades WHERE status = 'CLOSED'"
-        ).first&lt;{ count: number }&gt;();
+        ).first<{ count: number }>();
         return json({
           mode: "paper_only",
           portfolio,
@@ -190,7 +190,7 @@ export default {
       }
     }
 
-    if (request.method === "GET" &amp;&amp; url.pathname === "/api/paper/trades") {
+    if (request.method === "GET" && url.pathname === "/api/paper/trades") {
       if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
       try {
         const requestedLimit = Number(url.searchParams.get("limit") ?? "100");
@@ -204,14 +204,14 @@ export default {
       }
     }
 
-    if (request.method === "GET" &amp;&amp; url.pathname === "/api/strategy") {
+    if (request.method === "GET" && url.pathname === "/api/strategy") {
       return json({
         defaults: STRATEGY_DEFAULTS,
         note: "Demonstration settings are preserved for paper testing. The 40% sizing tier is highly aggressive and disabled by default. Market-cap and minimum-liquidity thresholds remain unset pending confirmation."
       });
     }
 
-    if (request.method === "GET" &amp;&amp; url.pathname === "/api/markets/majors") {
+    if (request.method === "GET" && url.pathname === "/api/markets/majors") {
       try {
         const result = await getMajorMarkets(env);
         return json({
@@ -228,7 +228,7 @@ export default {
       }
     }
 
-    if (request.method === "GET" &amp;&amp; url.pathname === "/api/markets/solana/latest") {
+    if (request.method === "GET" && url.pathname === "/api/markets/solana/latest") {
       try {
         const result = await getLatestSolanaTokens(env);
         return json({
@@ -247,7 +247,7 @@ export default {
     }
 
 
-    if (request.method === "GET" &amp;&amp; url.pathname === "/api/markets/solana/safety") {
+    if (request.method === "GET" && url.pathname === "/api/markets/solana/safety") {
       const address = url.searchParams.get("address") ?? "";
       try {
         const result = await getSolanaTokenSafety(env, address);
@@ -265,7 +265,7 @@ export default {
       }
     }
 
-    if (request.method === "GET" &amp;&amp; url.pathname === "/api/markets/overview") {
+    if (request.method === "GET" && url.pathname === "/api/markets/overview") {
       try {
         const [majorResult, solanaResult] = await Promise.allSettled([
           getMajorMarkets(env),
@@ -279,7 +279,7 @@ export default {
         };
         return json({
           status: {
-            ok: Boolean(major &amp;&amp; solana &amp;&amp; !major.stale &amp;&amp; !solana.stale),
+            ok: Boolean(major && solana && !major.stale && !solana.stale),
             staleSources: [
               ...(major?.stale ? [major.source] : []),
               ...(solana?.stale ? [solana.source] : [])
@@ -301,20 +301,20 @@ export default {
       }
     }
 
-    if (request.method === "POST" &amp;&amp; url.pathname === "/api/ai/analyze") {
+    if (request.method === "POST" && url.pathname === "/api/ai/analyze") {
       if (!env.AI) return json({ error: "Workers AI binding is not configured." }, 503);
       const contentLength = Number(request.headers.get("content-length") ?? "0");
       if (contentLength > 6000) return json({ error: "Analysis request is too large." }, 413);
       if (env.CACHE) {
         const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
         const rateKey = `ai-rate:v1:${clientIp}`;
-        const used = await env.CACHE.get&lt;number&gt;(rateKey, "json") ?? 0;
+        const used = await env.CACHE.get<number>(rateKey, "json") ?? 0;
         if (used >= 5) return json({ error: "AI analysis rate limit reached. Try again later." }, 429);
         await env.CACHE.put(rateKey, JSON.stringify(used + 1), { expirationTtl: 3600 });
       }
-      let body: Record&lt;string, unknown&gt;;
+      let body: Record<string, unknown>;
       try {
-        body = await request.json() as Record&lt;string, unknown&gt;;
+        body = await request.json() as Record<string, unknown>;
       } catch {
         return json({ error: "Request body must be valid JSON." }, 400);
       }
@@ -348,7 +348,7 @@ export default {
       }
     }
 
-    if (env.ASSETS &amp;&amp; request.method === "GET" &amp;&amp; !url.pathname.startsWith("/api/")) {
+    if (env.ASSETS && request.method === "GET" && !url.pathname.startsWith("/api/")) {
       return env.ASSETS.fetch(request);
     }
 
@@ -359,14 +359,14 @@ export default {
     controller: ScheduledController,
     env: Env,
     ctx: ExecutionContext
-  ): Promise&lt;void&gt; {
-    ctx.waitUntil((async () =&gt; {
+  ): Promise<void> {
+    ctx.waitUntil((async () => {
       const lockKey = "system:paper-scan-lock";
       let acquiredLock = false;
       try {
         if (env.CACHE) {
-          const lock = await env.CACHE.get&lt;{ startedAt: number }&gt;(lockKey, "json");
-          if (lock &amp;&amp; Date.now() - lock.startedAt &lt; 55000) return;
+          const lock = await env.CACHE.get<{ startedAt: number }>(lockKey, "json");
+          if (lock && Date.now() - lock.startedAt < 55000) return;
           await env.CACHE.put(lockKey, JSON.stringify({ startedAt: Date.now() }), {
             expirationTtl: 60
           });
@@ -379,14 +379,14 @@ export default {
         ]);
         const marketStatus = getMarketDataStatus(major, solana);
         const safetyResults = await Promise.allSettled(
-          solana.data.slice(0, 3).map((token) =&gt; getSolanaTokenSafety(env, token.address))
+          solana.data.slice(0, 3).map((token) => getSolanaTokenSafety(env, token.address))
         );
         const safetyEvidence = safetyResults
-          .filter((result): result is PromiseFulfilledResult&lt;Awaited&lt;ReturnType&lt;typeof getSolanaTokenSafety&gt;&gt;&gt; =&gt;
+          .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof getSolanaTokenSafety>>> =>
             result.status === "fulfilled"
           )
-          .map((result) =&gt; ({ report: result.value.data, stale: result.value.stale }));
-        const btcHourlyChangePercent = major.data.find((market) =&gt; market.symbol === "BTC")?.change1hPercent ?? null;
+          .map((result) => ({ report: result.value.data, stale: result.value.stale }));
+        const btcHourlyChangePercent = major.data.find((market) => market.symbol === "BTC")?.change1hPercent ?? null;
         const candidates = evaluateSolanaCandidates(
           solana.data,
           safetyEvidence,
@@ -394,17 +394,17 @@ export default {
           marketStatus.ok
         );
 
-        const closedTokens = new Set&lt;string&gt;();
+        const closedTokens = new Set<string>();
         let closedByStopLoss = 0;
         let openedTrade: string | null = null;
 
         if (env.DB) {
           const existingTrades = await readPaperTrades(env.DB, 250);
-          const openTrades = existingTrades.filter((item) =&gt; item.status === "OPEN");
+          const openTrades = existingTrades.filter((item) => item.status === "OPEN");
           const openAddresses = openTrades
-            .map((trade) =&gt; trade.token_address)
-            .filter((address): address is string =&gt; Boolean(address));
-          let openTokenPrices: Record&lt;string, number&gt; = {};
+            .map((trade) => trade.token_address)
+            .filter((address): address is string => Boolean(address));
+          let openTokenPrices: Record<string, number> = {};
           try {
             const prices = await getSolanaTokenPrices(env, openAddresses);
             if (!prices.stale) openTokenPrices = prices.data;
@@ -414,9 +414,9 @@ export default {
           for (const trade of openTrades) {
             const currentPrice = trade.chain === "solana"
               ? openTokenPrices[trade.token_address ?? ""] ??
-                (!solana.stale ? solana.data.find((token) =&gt; token.address === trade.token_address)?.priceUsd ?? null : null)
-              : major.data.find((market) =&gt; market.symbol === trade.symbol)?.priceUsd ?? null;
-            if (currentPrice !== null &amp;&amp; stopLossTriggered(
+                (!solana.stale ? solana.data.find((token) => token.address === trade.token_address)?.priceUsd ?? null : null)
+              : major.data.find((market) => market.symbol === trade.symbol)?.priceUsd ?? null;
+            if (currentPrice !== null && stopLossTriggered(
               trade.entry_price,
               currentPrice,
               RISK_RULES.stopLossPercent
@@ -427,19 +427,19 @@ export default {
             }
           }
 
-          const openCount = existingTrades.filter((item) =&gt;
-            item.status === "OPEN" &amp;&amp; !closedTokens.has(item.token_address ?? "")
+          const openCount = existingTrades.filter((item) =>
+            item.status === "OPEN" && !closedTokens.has(item.token_address ?? "")
           ).length;
-          const nextCandidate = candidates.find((candidate) =&gt;
-            !existingTrades.some((trade) =&gt;
-              trade.status === "OPEN" &amp;&amp; trade.token_address === candidate.token.address
-            ) &amp;&amp; !closedTokens.has(candidate.token.address)
+          const nextCandidate = candidates.find((candidate) =>
+            !existingTrades.some((trade) =>
+              trade.status === "OPEN" && trade.token_address === candidate.token.address
+            ) && !closedTokens.has(candidate.token.address)
           );
 
           if (
-            nextCandidate &amp;&amp;
-            openCount &lt; RISK_RULES.maximumOpenPaperPositions &amp;&amp;
-            RISK_RULES.maximumNewPaperTradesPerScan &gt; 0
+            nextCandidate &&
+            openCount < RISK_RULES.maximumOpenPaperPositions &&
+            RISK_RULES.maximumNewPaperTradesPerScan > 0
           ) {
             const result = await createPaperBuy(env.DB, {
               symbol: nextCandidate.token.symbol,
@@ -473,7 +473,7 @@ export default {
           openedTrade,
           marketStatus,
           paperTradingOnly: true,
-          paperEntryGate: candidates.length &gt; 0 ? "OPEN" : "CLOSED"
+          paperEntryGate: candidates.length > 0 ? "OPEN" : "CLOSED"
         };
         if (env.CACHE) {
           await env.CACHE.put("system:last-scan", JSON.stringify(snapshot), {
@@ -501,7 +501,7 @@ export default {
           ).bind(JSON.stringify({ error: detail })).run();
         }
       } finally {
-        if (env.CACHE &amp;&amp; acquiredLock) await env.CACHE.delete(lockKey);
+        if (env.CACHE && acquiredLock) await env.CACHE.delete(lockKey);
       }
     })());
   }
