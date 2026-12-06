@@ -39,6 +39,9 @@ export function evaluateAgents(input: AgentRuntimeInput): {
   if (input.approvedCandidatesCount === 0) {
     reasons.push("No Solana candidate currently passes every configured paper-entry check.");
   }
+  if (input.openPaperPositions >= 3) {
+    reasons.push("The maximum of three open paper positions has been reached.");
+  }
   if (input.approvedCandidatesCount > 0 && safetyChecks.length === 0) {
     reasons.push("Safety evidence is not yet available for the approved candidate.");
   }
@@ -67,7 +70,7 @@ export function evaluateAgents(input: AgentRuntimeInput): {
       name: "Holder Watch Agent",
       status: holderChecksAvailable > 0 ? "ready" : "waiting_for_data",
       summary: holderChecksAvailable > 0
-        ? `RugCheck holder concentration data is available for ${holderChecksAvailable} token(s); the configured maximum threshold is still unset.`
+        ? `RugCheck holder concentration data is available for ${holderChecksAvailable} token(s); entries above the configured 25% top-10 threshold are rejected.`
         : "Waiting for RugCheck holder concentration reports.",
       metrics: { tokensWithHolderReports: holderChecksAvailable }
     },
@@ -75,7 +78,9 @@ export function evaluateAgents(input: AgentRuntimeInput): {
       id: "liquidity",
       name: "Liquidity Agent",
       status: liquidityMeasured > 0 ? "ready" : "waiting_for_data",
-      summary: "Liquidity values are being collected. A minimum-liquidity gate must be configured before orders can pass.",
+      summary: liquidityMeasured > 0
+        ? `Liquidity data is available for ${liquidityMeasured} token(s); entries below the configured $10,000 minimum are rejected.`
+        : "Waiting for liquidity measurements; the $10,000 minimum remains enforced.",
       metrics: { tokensWithLiquidityData: liquidityMeasured }
     },
     {
@@ -110,8 +115,8 @@ export function evaluateAgents(input: AgentRuntimeInput): {
       summary: btc?.change1hPercent === null || btc?.change1hPercent === undefined
         ? "Waiting for BTC one-hour change data."
         : btc.change1hPercent <= -2.5
-          ? `Risk-off: BTC is down ${btc.change1hPercent.toFixed(2)}% over one hour, crossing the 2.5% trigger.`
-          : `BTC one-hour change is ${btc.change1hPercent.toFixed(2)}%; no hourly risk-off trigger.`,
+          ? `Risk-off: BTC is down ${btc.change1hPercent.toFixed(2)}% over one hour; paper position sizes are halved.`
+          : `BTC one-hour change is ${btc.change1hPercent.toFixed(2)}%; normal paper sizing applies.`,
       metrics: { btcChange1hPercent: btc?.change1hPercent ?? null, riskOffTriggerPercent: -2.5 }
     },
     {
@@ -151,7 +156,7 @@ export function evaluateAgents(input: AgentRuntimeInput): {
   if (input.marketDataStale) reasons.unshift("One or more market-data sources are stale.");
   return {
     agents,
-    paperEntryGate: input.approvedCandidatesCount > 0 && !input.marketDataStale ? "OPEN" : "CLOSED",
+    paperEntryGate: input.approvedCandidatesCount > 0 && !input.marketDataStale && input.openPaperPositions < 3 ? "OPEN" : "CLOSED",
     reasons
   };
       }
