@@ -32,7 +32,7 @@ Conservative paper-entry rules
 * Starting balance: $20.
 * 5% standard position; 8% for strong 1h/5m momentum.
 * 40% aggressive tier disabled.
-* Stop-loss at 20%.
+* 20% stop-loss trigger checked by the one-minute scan; a fast price gap can produce a worse simulated fill, so it is not a guaranteed maximum loss.
 * BTC one-hour decline of 2.5% triggers risk-off.
 * Minimum liquidity $10,000.
 * Top-10 holder concentration maximum 25%.
@@ -41,7 +41,7 @@ Conservative paper-entry rules
 * Maximum three open paper positions and one new entry per scheduled scan.
 * Paper simulation cost assumptions: 0.10% fee and 0.20% slippage per side.
 * Market-cap ceiling remains unset.
-* Copy-activity monitoring awaits a user-provided list of public wallet addresses.
+* Copy-activity monitoring supports up to five user-provided public Solana wallet addresses, checks up to three recent transactions per wallet per scan, and flags estimated buys of at least $100 for review; it never copies automatically.
 
 Automation
 ----------
