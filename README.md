@@ -29,7 +29,7 @@ Public data sources
 * Public endpoints are rate-limited and may become unavailable. Stale data blocks new paper entries.
 
 Paper-only strategy defaults
----------------------------
+----------------------------
 
 * Initial simulated balance: **$20**.
 * Standard position: **5%** of available paper cash.
@@ -44,7 +44,7 @@ Paper-only strategy defaults
 * Maximum 3 open paper positions and at most 1 new simulated entry per minute.
 * Simulation assumptions: 0.10% fee and 0.20% slippage per side; these are estimates, not exchange quotes.
 
-These are conservative simulation defaults, not verified parameters from any promotional trading demonstration. The market-cap ceiling remains unset. The copy-activity agent awaits a user-supplied list of public wallet addresses; it does not sign or copy real transactions.
+These are conservative simulation defaults, not verified parameters from any promotional trading demonstration. The market-cap ceiling remains unset. The Copy Activity Agent monitors up to five enabled public Solana wallet addresses stored in D1; it flags observed buys of at least $100 for review and never signs or copies real transactions.
 
 API routes
 ----------
