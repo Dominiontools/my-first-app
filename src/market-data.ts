@@ -149,10 +149,10 @@ function numberOrNull (value: unknown): number | null {
 export async function getMajorMarkets (env: MarketEnv): Promise<CachedPayload<MajorMarket[]>> {
   return cached (env, "majors:kraken", 60, "Kraken public spot API", async () => {
     const [tickerResponse, ohlcResponse] = await Promise.all([
-      fetchJson (
+      fetchJson<KrakenTickerResponse> (
         "https://api.kraken.com/0/public/Ticker?pair=XBTUSD%2CETHUSD%2CSOLUSD"
       ),
-      fetchJson (
+      fetchJson<KrakenOhlcResponse> (
         "https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=60"
       )
     ]);
@@ -198,7 +198,7 @@ export async function getMajorMarkets (env: MarketEnv): Promise<CachedPayload<Ma
 }
 export async function getLatestSolanaTokens (env: MarketEnv): Promise<CachedPayload<SolanaTokenMarket[]>> {
   return cached (env, "solana:geckoterminal-new-pools", 60, "GeckoTerminal public DEX API", async () => {
-    const response = await fetchJson (
+    const response = await fetchJson<GeckoNewPoolsResponse> (
       "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?include=base_token,quote_token,dex",
       { accept: "application/json;version=20230203" }
     );
@@ -307,7 +307,7 @@ export async function getSolanaTokenSafety (
     300,
     "RugCheck public token report",
     async () => {
-      const report = await fetchJson (
+      const report = await fetchJson<RugCheckReport> (
         `https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(address)}/report`
       );
       const holders = report.topHolders ?? [];
@@ -368,7 +368,7 @@ export async function getSolanaTokenPrices (
     60,
     "GeckoTerminal public DEX API",
     async () => {
-      const response = await fetchJson (
+      const response = await fetchJson<GeckoSimplePriceResponse> (
         `https://api.geckoterminal.com/api/v2/simple/networks/solana/token_price/${unique.join(",")}`,
         { accept: "application/json;version=20230203" }
       );
