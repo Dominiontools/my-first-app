@@ -22,7 +22,7 @@ Data feeds
 ----------
 
 * Kraken public spot API for BTC, ETH and SOL.
-* GeckoTerminal public API for new Solana pools and current prices.
+* GeckoTerminal public API for Solana pools and current prices, with DexScreener public API fallback for discovery and position prices when GeckoTerminal is rate-limited.
 * RugCheck public reports for token authority, metadata, holder concentration and risk evidence.
 * All sources are cached and rate-limited. A failed or stale source blocks new entries.
 
@@ -46,7 +46,9 @@ Conservative paper-entry rules
 Automation
 ----------
 
-A one-minute Cloudflare Cron Trigger refreshes public market data, checks open paper positions for the stop-loss, validates new candidates and may open at most one paper position per scan. It never submits real orders.
+A one-minute Cloudflare Cron Trigger refreshes public market data, checks open paper positions for the stop-loss, validates new candidates and may open at most one paper position per scan. It never submits real orders. The live Worker is deployed from `Dominiontools/my-first-app` on `main` at `https://my-first-app.oluwaloyesamuel52.workers.dev/`.
+
+Verified deployment checks (6 Dec 2026): TypeScript CI passes; health, portfolio, trade history, risk rules, strategy, market overview and agent-status endpoints respond; the Solana fallback returned 19 fresh profiles; one validated 5% paper position was automatically opened by the scheduled scan. The Copy Activity Agent remains waiting for a user-provided public wallet watchlist.
 
 Completion standard
 -------------------
