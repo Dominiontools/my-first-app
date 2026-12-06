@@ -1,80 +1,98 @@
-!doctype html>
-html lang="en">
-head>
-meta charset="utf-8">
-meta name="viewport" content="width=device-width,initial-scale=1">
-meta name="theme-color" content="#0b1020">
-title>Dominion Grok — Trading Desk/title>
-style>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d18">
+<title>Dominion Grok — Trading Desk</title>
+<style>
 :root{color-scheme:dark;--bg:#080d18;--panel:#111a2b;--panel2:#172238;--line:#26354d;--text:#edf3ff;--muted:#93a4bd;--green:#35d49a;--red:#ff7185;--gold:#f3c86a;--blue:#7caeff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(1000px 500px at 80% -10%,#1b2a48 0%,transparent 65%),var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
-main{max-width:1440px;margin:auto;padding:24px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:24px}
-.brand{display:flex;align-items:center;gap:12px}.mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,#f2c96d,#b47a2e);display:grid;place-items:center;color:#101726;font-weight:900;font-size:20px}.brand h1{font-size:20px;letter-spacing:.08em;margin:0}.brand p{margin:2px 0 0;color:var(--muted);font-size:12px}
-.pill{border:1px solid var(--line);background:#101a2b;border-radius:999px;padding:7px 12px;color:var(--muted);font-size:12px}.pill strong{color:var(--green)}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}.card{background:linear-gradient(180deg,rgba(22,34,55,.96),rgba(14,23,39,.96));border:1px solid var(--line);border-radius:16px;padding:17px;min-width:0}.metric-label{color:var(--muted);font-size:12px}.metric{font-size:26px;font-weight:750;letter-spacing:-.04em;margin-top:7px}.sub{font-size:12px;color:var(--muted);margin-top:4px}
-.section{margin-top:16px}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 10px}.section-head h2{font-size:15px;margin:0}.section-head span{color:var(--muted);font-size:12px}
-.cols{display:grid;grid-template-columns:1.25fr .75fr;gap:14px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:10px 9px;border-bottom:1px solid rgba(56,73,100,.45)}th{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}td{font-size:12px}.symbol{font-weight:700}.muted{color:var(--muted)}.positive{color:var(--green)}.negative{color:var(--red)}
-.status{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 8px;font-size:11px;color:var(--muted)}.dot{width:6px;height:6px;border-radius:50%;background:var(--muted)}.status.ready .dot{background:var(--green)}.status.blocked .dot{background:var(--red)}.status.waiting_for_data .dot{background:var(--gold)}.status.disabled .dot{background:#74839b}
-.agent{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 0;border-bottom:1px solid rgba(56,73,100,.45)}.agent:last-child{border:0}.agent strong{display:block;font-size:12px}.agent small{display:block;color:var(--muted);font-size:11px;margin-top:3px;max-width:390px}
-.warning{border:1px solid #745d2b;background:rgba(111,83,24,.16);color:#f6d98c;border-radius:12px;padding:12px 14px;margin:14px 0;font-size:12px}
-.footer{color:var(--muted);font-size:11px;text-align:center;padding:24px 0 8px}.refresh{cursor:pointer;border:1px solid var(--line);border-radius:9px;background:#172238;color:var(--text);padding:8px 12px;font:inherit;font-size:12px}.refresh:active{transform:translateY(1px)}
-@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:1fr}}
-@media(max-width:520px){main{padding:14px}.grid{gap:9px}.card{padding:13px}.metric{font-size:22px}.brand h1{font-size:17px}}
-/style>
-/head>
-/body>
-/main>
-/header class="top">
-/div class="brand">/div class="mark">D/div>div>h1>DOMINION GROK/h1>p>Autonomous market intelligence · paper trading desk/p>/div>/div>
-/div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">span class="pill">strong>● PAPER MODE/strong> · Real trading disabled/span>button class="refresh" id="refresh">Refresh data/button>/div>
-/header>
-/div class="warning" id="gate-warning">No Solana token has passed every configured safety filter yet. The desk will keep paper entries blocked until a candidate passes all checks./div>
-/section class="grid">
-/div class="card">div class="metric-label">Paper starting balance/div>div class="metric" id="starting">$20.00/div>div class="sub">Simulated USD portfolio/div>/div>
-/div class="card">div class="metric-label">Available paper cash/div>div class="metric" id="cash">—/div>div class="sub" id="portfolio-time">Waiting for database/div>/div>
-/div class="card">div class="metric-label">Open paper positions/div>div class="metric" id="open">—/div>div class="sub">No real assets are held/div>/div>
-/div class="card">div class="metric-label">Closed paper trades/div>div class="metric" id="closed">—/div>div class="sub">Simulated trade history/div>/div>
-/section>
-/section class="section card">
-/div class="section-head">h2>Major markets/h2>span id="major-source">Kraken public data/span>/div>
-/div class="table-wrap">table>thead>tr>th>Asset/th>th>Price/th>th>24h/th>th>24h volume/th>th>High/th>th>Low/th>/tr>/thead>tbody id="majors">tr>td colspan="6" class="muted">Loading market data…/td>/tr>/tbody>/table>/div>
-/section>
-/section class="section card">
-/div class="section-head">h2>Solana token scanner/h2>span id="solana-count">Discovering latest profiles…/span>/div>
-/div class="table-wrap">table>thead>tr>th>Token/th>th>Price/th>th>24h/th>th>Liquidity/th>th>24h volume/th>th>Market cap/th>th>DEX/th>/tr>/thead>tbody id="tokens">tr>td colspan="7" class="muted">Loading latest Solana tokens…/td>/tr>/tbody>/table>/div>
-/section>
-/div class="cols section">
-/section class="card">
-/div class="section-head">h2>Agent control room/h2>span id="agent-count">12 agents/span>/div>
-/div id="agents">div class="muted">Loading agent status…/div>/div>
-/section>
-/section class="card">
-/div class="section-head">h2>Paper trade history/h2>span id="trade-count">Latest 100/span>/div>
-/div class="table-wrap">table>thead>tr>th>Asset/th>th>Side/th>th>Qty/th>th>Entry/th>th>Status/th>/tr>/thead>tbody id="trades">tr>td colspan="5" class="muted">Loading trades…/td>/tr>/tbody>/table>/div>
-/div class="section-head" style="margin-top:20px">h2>System status/h2>span id="updated">Connecting…/span>/div>
-/div id="system" class="muted">Checking services…/div>
-/section>
-/div>
-/footer class="footer">Dominion Grok · Public market data · Paper trading only · Market data may be delayed or incomplete./footer>
-/main>
-/script>
-const el = (id) => document.getElementById(id);
-const money = (v) => v == null || !Number.isFinite(Number(v)) ? "—" : "$" + Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)
-1?8:2});
-const pct = (v) => v == null || !Number.isFinite(Number(v)) ? "—" : (Number(v)>0?"+":"") + Number(v).toFixed(2) + "%";
-const cell = (tr, value, cls="") => { const td=document.createElement("td"); td.textContent=value==null?"—":String(value); if(cls)td.className=cls; tr.appendChild(td); };
-const row = (parent, values) => { const tr=document.createElement("tr"); values.forEach(v=>cell(tr,v)); parent.appendChild(tr); };
-async function get(path){const r=await fetch(path,{cache:"no-store"});if(!r.ok)throw new Error(path+" returned "+r.status);return r.json()};
-function statusLabel(s){return s==="ready"?"READY":s==="blocked"?"BLOCKED":s==="disabled"?"DISABLED":"WAITING"};
-function renderMajors(items){const body=el("majors");body.replaceChildren();if(!items?.length){row(body,["No major-market data","","","","",""]);return;}items.forEach(m=>{const tr=document.createElement("tr");cell(tr,m.symbol+" / USDT","symbol");cell(tr,money(m.priceUsd));cell(tr,pct(m.change24hPercent),Number(m.change24hPercent)
-0?"positive":"negative");cell(tr,money(m.volume24hUsd));cell(tr,money(m.high24h));cell(tr,money(m.low24h));body.appendChild(tr);});};
-function renderTokens(items){const body=el("tokens");body.replaceChildren();if(!items?.length){row(body,["No Solana profiles returned","","","","",""]);return;}items.forEach(t=>{const tr=document.createElement("tr");cell(tr,(t.symbol||"UNKNOWN")+" · "+(t.name||"Unknown"),"symbol");cell(tr,money(t.priceUsd));cell(tr,pct(t.change24hPercent),Number(t.change24hPercent)
-0?"positive":"negative");cell(tr,money(t.liquidityUsd));cell(tr,money(t.volume24hUsd));cell(tr,money(t.marketCapUsd));cell(tr,t.dex||"-");body.appendChild(tr);});};
-function renderAgents(items){const root=el("agents");root.replaceChildren();(items||[]).forEach(a=>{const item=document.createElement("div");item.className="agent";const left=document.createElement("div");const name=document.createElement("strong");name.textContent=a.name;const desc=document.createElement("small");desc.textContent=a.summary;left.append(name,desc);const badge=document.createElement("span");badge.className="status "+a.status;const dot=document.createElement("i");dot.className="dot";badge.appe d(dot,document.createTextNode(statusLabel(a.status)));item.append(left,badge);root.appendChild(item);});};
-function renderTrades(items){const body=el("trades");body.replaceChildren();if(!items?.length){row(body,["No paper trades yet","","","","",""]);return;}items.slice(0,20).forEach(t=>{const tr=document.createElement("tr");cell(tr,t.symbol,"symbol");cell(tr,t.side);cell(tr,Number(t.quantity).toPrecision(5));cell(tr,money(t.entry_price));cell(tr,t.status);body.appendChild(tr);});};
-async function refresh(){el("updated").textContent="Updating…";el("refresh").disabled=true;try{const markets=await get("/api/markets/overview");const [agents,portfolio,trades]=await Promise.all([get("/api/agents/status"),get("/api/paper/portfolio"),get("/api/paper/trades?limit=100")]);renderMajors(markets.majors);renderTokens(markets.solana?.markets);renderAgents(agents.agents);renderTrades(trades.trades);el("solana-count").textContent=(markets.solana?.count||0)+" token profiles · GeckoTerminal";el("agent-count").textContent=(agents.agents||[]).length+" agents";el("starting").textContent=money(portfolio.portfolio?.starting_balance);el("cash").textContent=money(portfolio.portfolio?.cash_balance);el("open").textContent=portfolio.openTrades??0;el("closed").textContent=portfolio.closedTrades??0;el("portfolio-time").textContent="Updated "+new Date(portfolio.portfolio.updated_at).toLocaleTimeString();const closed=agents.paperEntryGate==="CLOSED";el("gate-warning").style.display=closed?"block":"none";el("system").textContent="Market feeds: "+(markets.status?.ok?"fresh":"stale or partial")+" · D1 database: connected · KV cache: active · Paper entries: "+(closed?"blocked":"enabled");el("updated").textContent="Updated "+new Date().toLocaleTimeString();}catch(e){el("updated").textContent="Connection error";el("system").textContent=e.message;}finally{el("refresh").disabled=false;}
-};
+main{max-width:1500px;margin:auto;padding:22px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:12px}.mark{width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#f2c96d,#b47a2e);display:grid;place-items:center;color:#101726;font-weight:900;font-size:21px}.brand h1{font-size:20px;letter-spacing:.08em;margin:0}.brand p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pill{border:1px solid var(--line);background:#101a2b;border-radius:999px;padding:7px 12px;color:var(--muted);font-size:12px}.pill strong{color:var(--green)}button{cursor:pointer;border:1px solid var(--line);border-radius:9px;background:#172238;color:var(--text);padding:8px 12px;font:inherit;font-size:12px}button:disabled{opacity:.5;cursor:wait}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:14px}.card{background:linear-gradient(180deg,rgba(22,34,55,.96),rgba(14,23,39,.96));border:1px solid var(--line);border-radius:15px;padding:15px;min-width:0}.metric-label{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.07em}.metric{font-size:25px;font-weight:760;letter-spacing:-.04em;margin-top:7px}.sub{font-size:11px;color:var(--muted);margin-top:4px}
+.warning{border:1px solid #745d2b;background:rgba(111,83,24,.16);color:#f6d98c;border-radius:12px;padding:11px 14px;margin:12px 0;font-size:12px}.danger{border-color:#743b4a;background:rgba(111,24,42,.18);color:#ffb3bf}
+.cols{display:grid;grid-template-columns:1.25fr .75fr;gap:13px;margin-top:13px}.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:13px;margin-top:13px}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 10px}.section-head h2{font-size:14px;margin:0}.section-head span{color:var(--muted);font-size:11px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid rgba(56,73,100,.45)}th{font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}td{font-size:11px}.symbol{font-weight:700}.muted{color:var(--muted)}.positive{color:var(--green)}.negative{color:var(--red)}
+.status{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 8px;font-size:10px;color:var(--muted);white-space:nowrap}.dot{width:6px;height:6px;border-radius:50%;background:var(--muted)}.status.ready .dot{background:var(--green)}.status.blocked .dot{background:var(--red)}.status.waiting_for_data .dot{background:var(--gold)}.status.disabled .dot{background:#74839b}
+.agent{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:9px 0;border-bottom:1px solid rgba(56,73,100,.4)}.agent:last-child{border:0}.agent strong{display:block;font-size:11px}.agent small{display:block;color:var(--muted);font-size:10px;margin-top:3px;max-width:440px}
+.statline{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid rgba(56,73,100,.4);font-size:11px}.statline:last-child{border:0}.statline span:first-child{color:var(--muted)}
+.terminal{font:11px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:#b8c8dd;max-height:230px;overflow:auto;white-space:pre-wrap}.terminal .ok{color:var(--green)}.terminal .warn{color:var(--gold)}.terminal .bad{color:var(--red)}
+.footer{color:var(--muted);font-size:10px;text-align:center;padding:22px 0 8px}
+@media(max-width:1050px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.three{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){main{padding:12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cols,.three{grid-template-columns:1fr}.card{padding:12px}.metric{font-size:21px}.brand h1{font-size:17px}}
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+ <div class="brand"><div class="mark">D</div><div><h1>DOMINION GROK</h1><p>Autonomous market intelligence · 12-agent paper trading desk</p></div></div>
+ <div class="actions"><span class="pill"><strong>● PAPER MODE</strong> · Real trading disabled</span><button id="refresh">Refresh data</button></div>
+</header>
+<div class="warning" id="gate-warning">Paper entries are blocked until a candidate passes every configured validation check.</div>
+<section class="grid">
+ <div class="card"><div class="metric-label">Paper starting balance</div><div class="metric" id="starting">$20.00</div><div class="sub">Virtual USD · no deposit required</div></div>
+ <div class="card"><div class="metric-label">Available paper cash</div><div class="metric" id="cash">—</div><div class="sub" id="portfolio-time">Waiting for database</div></div>
+ <div class="card"><div class="metric-label">Realised P&amp;L</div><div class="metric" id="pnl">—</div><div class="sub" id="winloss">Closed trade performance</div></div>
+ <div class="card"><div class="metric-label">Open positions</div><div class="metric" id="open">—</div><div class="sub">Simulated positions only</div></div>
+ <div class="card"><div class="metric-label">Closed trades</div><div class="metric" id="closed">—</div><div class="sub" id="fees">Fees and slippage tracked</div></div>
+</section>
+<section class="card">
+ <div class="section-head"><h2>Market overview</h2><span id="market-source">Kraken public spot · USD</span></div>
+ <div class="table-wrap"><table><thead><tr><th>Market</th><th>Price</th><th>24h change</th><th>24h volume</th><th>24h high</th><th>24h low</th></tr></thead><tbody id="majors"><tr><td colspan="6" class="muted">Loading markets…</td></tr></tbody></table></div>
+</section>
+<div class="cols">
+ <section class="card">
+  <div class="section-head"><h2>12-agent control room</h2><span id="agent-count">Loading agents…</span></div>
+  <div id="agents" class="muted">Connecting to agent network…</div>
+ </section>
+ <section class="card">
+  <div class="section-head"><h2>System command terminal</h2><span id="updated">Connecting…</span></div>
+  <div id="terminal" class="terminal">[BOOT] Connecting to Dominion Grok services…</div>
+  <div style="margin-top:12px" id="system">
+   <div class="statline"><span>Cloudflare Worker</span><span>Checking…</span></div>
+   <div class="statline"><span>D1 database</span><span>Checking…</span></div>
+   <div class="statline"><span>KV cache</span><span>Checking…</span></div>
+   <div class="statline"><span>Market feeds</span><span>Checking…</span></div>
+   <div class="statline"><span>Wallet monitor</span><span>Checking…</span></div>
+   <div class="statline"><span>Paper entry gate</span><span>Checking…</span></div>
+  </div>
+ </section>
+</div>
+<div class="three">
+ <section class="card">
+  <div class="section-head"><h2>Solana token scanner</h2><span id="solana-count">Loading…</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Token</th><th>Price</th><th>1h</th><th>Liquidity</th></tr></thead><tbody id="tokens"><tr><td colspan="4" class="muted">Loading token profiles…</td></tr></tbody></table></div>
+ </section>
+ <section class="card">
+  <div class="section-head"><h2>Paper trade history</h2><span id="trade-count">Latest trades</span></div>
+  <div class="table-wrap"><table><thead><tr><th>Asset</th><th>Entry</th><th>Exit</th><th>P&amp;L</th><th>Status</th></tr></thead><tbody id="trades"><tr><td colspan="5" class="muted">Loading trades…</td></tr></tbody></table></div>
+ </section>
+ <section class="card">
+  <div class="section-head"><h2>Risk &amp; account audit</h2><span>Read-only report</span></div>
+  <div id="audit"><div class="muted">Loading reconciliation…</div></div>
+ </section>
+</div>
+<footer class="footer">Dominion Grok · Public market data · Paper trading only · Simulated fees/slippage are assumptions, not live exchange quotes. Market data may be delayed or incomplete.</footer>
+</main>
+<script>
+const el=(id)=>document.getElementById(id);
+const money=(v)=>v==null||!Number.isFinite(Number(v))?"—":"$"+Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)<1?8:2});
+const pct=(v)=>v==null||!Number.isFinite(Number(v))?"—":(Number(v)>0?"+":"")+Number(v).toFixed(2)+"%";
+const cell=(tr,value,cls="")=>{const td=document.createElement("td");td.textContent=value==null?"—":String(value);if(cls)td.className=cls;tr.appendChild(td);};
+const row=(parent,values)=>{const tr=document.createElement("tr");values.forEach(v=>cell(tr,v));parent.appendChild(tr);};
+async function get(path){const r=await fetch(path,{cache:"no-store"});if(!r.ok)throw new Error(path+" returned "+r.status);return r.json();}
+function label(s){return s==="ready"?"READY":s==="blocked"?"BLOCKED":s==="disabled"?"DISABLED":"WAITING";}
+function renderMajors(items){const body=el("majors");body.replaceChildren();if(!items?.length){row(body,["No major-market data","","","","",""]);return;}items.forEach(m=>{const tr=document.createElement("tr");cell(tr,m.pair||m.symbol,"symbol");cell(tr,money(m.priceUsd));cell(tr,pct(m.change24hPercent),Number(m.change24hPercent)>0?"positive":"negative");cell(tr,money(m.volume24hUsd));cell(tr,money(m.high24h));cell(tr,money(m.low24h));body.appendChild(tr);});}
+function renderTokens(items){const body=el("tokens");body.replaceChildren();if(!items?.length){row(body,["No Solana profiles","","",""]);return;}items.slice(0,12).forEach(t=>{const tr=document.createElement("tr");cell(tr,(t.symbol||"UNKNOWN")+" · "+(t.name||"Unknown"),"symbol");cell(tr,money(t.priceUsd));cell(tr,pct(t.change1hPercent),Number(t.change1hPercent)>0?"positive":"negative");cell(tr,money(t.liquidityUsd));body.appendChild(tr);});}
+function renderAgents(items){const root=el("agents");root.replaceChildren();(items||[]).forEach(a=>{const item=document.createElement("div");item.className="agent";const left=document.createElement("div");const name=document.createElement("strong");name.textContent=a.name;const desc=document.createElement("small");desc.textContent=a.summary;left.append(name,desc);const badge=document.createElement("span");badge.className="status "+a.status;const dot=document.createElement("i");dot.className="dot";badge.append(dot,document.createTextNode(label(a.status)));item.append(left,badge);root.appendChild(item);});}
+function renderTrades(items,report){const body=el("trades");body.replaceChildren();const pnlById=new Map((report?.trades||[]).map(t=>[t.id,t.realizedPnlUsd]));if(!items?.length){row(body,["No paper trades","","","",""]);return;}items.slice(0,12).forEach(t=>{const tr=document.createElement("tr");cell(tr,t.symbol,"symbol");cell(tr,money(t.entry_price));cell(tr,money(t.exit_price));const p=pnlById.get(t.id);cell(tr,p==null?"—":money(p),p>0?"positive":p<0?"negative":"");cell(tr,t.status);body.appendChild(tr);});}
+function stat(name,value,cls=""){const line=document.createElement("div");line.className="statline";const a=document.createElement("span"),b=document.createElement("span");a.textContent=name;b.textContent=value;if(cls)b.className=cls;line.append(a,b);return line;}
+function renderAudit(r){const root=el("audit");root.replaceChildren();if(!r){root.textContent="Report unavailable";return;}root.append(stat("Wins / losses",r.wins+" / "+r.losses));root.append(stat("Total fees",money(r.totalFeesUsd)));root.append(stat("Simulated slippage",money(r.totalSlippageUsd)));const rec=r.reconciliation||{};root.append(stat("Cash reconciliation",rec.available?money(rec.differenceUsd):"Not available",rec.available&&Math.abs(rec.differenceUsd)<0.00001?"positive":""));root.append(stat("Expected cash",rec.available?money(rec.expectedCashBalance):"—"));root.append(stat("Actual cash",rec.available?money(rec.actualCashBalance):"—"));}
+function renderSystem(health,markets,wallet,agents){const root=el("system");root.replaceChildren();root.append(stat("Cloudflare Worker",health?.ok?"ONLINE":"UNAVAILABLE",health?.ok?"positive":"negative"));root.append(stat("D1 database",health?.databaseConfigured?"CONNECTED":"NOT CONNECTED",health?.databaseConfigured?"positive":"negative"));root.append(stat("KV cache",health?.cacheConfigured?"CONNECTED":"NOT CONNECTED",health?.cacheConfigured?"positive":"negative"));root.append(stat("Workers AI binding",health?.aiBindingConfigured?"CONFIGURED":"NOT CONFIGURED"));root.append(stat("Market feeds",markets?.status?.ok?"FRESH":"STALE / PARTIAL",markets?.status?.ok?"positive":"warn"));root.append(stat("Wallet monitor",wallet?.feedHealthy?"HEALTHY":"DEGRADED",wallet?.feedHealthy?"positive":"warn"));root.append(stat("Paper entry gate",agents?.paperEntryGate||"UNKNOWN",agents?.paperEntryGate==="OPEN"?"positive":"warn"));}
+function renderTerminal(health,markets,wallet,agents,report){const lines=[];lines.push("[SYSTEM] "+(health?.ok?"Worker online":"Worker unavailable"));lines.push("[AGENTS] "+(agents?.agents?.length||0)+" agents reported");lines.push("[MARKET] "+(markets?.status?.ok?"All required feeds fresh":"One or more feeds stale or partial"));lines.push("[WALLET] "+(wallet?.feedHealthy?"RPC monitor healthy":"RPC monitor degraded")+(wallet?.lastScan?.errors?.length?" — "+wallet.lastScan.errors[0]:""));lines.push("[GATE] "+(agents?.paperEntryGate||"UNKNOWN")+" · no trade is forced through validation");lines.push("[PAPER] "+(report?report.closedTradeCount+" closed · "+report.openTradeCount+" open":"report unavailable"));el("terminal").textContent=lines.join("\n");}
+async function refresh(){el("updated").textContent="Refreshing…";el("refresh").disabled=true;try{const paths=["/api/health","/api/markets/overview","/api/agents/status","/api/paper/portfolio","/api/paper/trades?limit=100","/api/reports","/api/wallets/status"];const results=await Promise.allSettled(paths.map(get));const value=(i)=>results[i].status==="fulfilled"?results[i].value:null;const [health,markets,agents,portfolio,trades,report,wallet]=paths.map((_,i)=>value(i));if(markets) {renderMajors(markets.majors);renderTokens(markets.solana?.markets);el("solana-count").textContent=(markets.solana?.count||0)+" discovered profiles";}if(agents){renderAgents(agents.agents);el("agent-count").textContent=(agents.agents||[]).length+" agents";}if(portfolio){el("starting").textContent=money(portfolio.portfolio?.starting_balance);el("cash").textContent=money(portfolio.portfolio?.cash_balance);el("open").textContent=portfolio.openTrades??0;el("closed").textContent=portfolio.closedTrades??0;el("portfolio-time").textContent="Updated "+new Date(portfolio.portfolio.updated_at).toLocaleTimeString();}if(report){el("pnl").textContent=money(report.totalRealizedPnlUsd);el("pnl").className="metric "+(report.totalRealizedPnlUsd>0?"positive":report.totalRealizedPnlUsd<0?"negative":"");el("winloss").textContent=report.wins+" wins · "+report.losses+" losses";el("fees").textContent="Fees "+money(report.totalFeesUsd)+" · Slippage "+money(report.totalSlippageUsd);renderAudit(report);}if(trades){renderTrades(trades.trades,report);el("trade-count").textContent=trades.count+" recorded";}if(health&&markets&&agents&&wallet)renderSystem(health,markets,wallet,agents);renderTerminal(health,markets,wallet,agents,report);const closed=!agents||agents.paperEntryGate!=="OPEN";el("gate-warning").style.display=closed?"block":"none";el("gate-warning").textContent=agents?.reasons?.join(" ")||"Paper entries remain blocked until every required check passes.";if(wallet?.lastScan?.errors?.length)el("gate-warning").textContent+=" Wallet monitor: "+wallet.lastScan.errors[0];el("updated").textContent="Updated "+new Date().toLocaleTimeString();}catch(e){el("updated").textContent="Refresh error";el("terminal").textContent="[ERROR] "+e.message;}finally{el("refresh").disabled=false;}}
 el("refresh").addEventListener("click",refresh);refresh();setInterval(refresh,30000);
-/script>
-/body>
-/html>
+</script>
+</body>
+</html>
