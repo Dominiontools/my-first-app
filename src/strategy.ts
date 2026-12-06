@@ -41,6 +41,8 @@ export function evaluateSolanaCandidates(
       rugCheckScoreNormalized: safety?.riskScoreNormalized ?? null,
       rugged: safety?.rugged ?? null,
       btcHourlyChangePercent,
+      oneHourMomentumPercent: token.change1hPercent,
+      fiveMinuteMomentumPercent: token.change5mPercent,
       trendPass,
       marketDataFresh: marketDataFresh && Boolean(evidence) && !evidence?.stale
     });
