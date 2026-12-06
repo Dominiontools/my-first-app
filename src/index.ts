@@ -117,7 +117,8 @@ export default {
             walletCount > 0 &&
             snapshot &&
             Date.now() - Date.parse(snapshot.scannedAt) < 5 * 60 * 1000 &&
-            snapshot.errors.length === 0
+            snapshot.errors.length === 0 &&
+            (snapshot.warnings?.length ?? 0) === 0
           ),
           lastScan: snapshot ?? null
         });
@@ -169,7 +170,8 @@ export default {
           walletWatchlistCount > 0 &&
           walletScanSnapshot &&
           Date.now() - Date.parse(walletScanSnapshot.scannedAt) < 5 * 60 * 1000 &&
-          walletScanSnapshot.errors.length === 0
+          walletScanSnapshot.errors.length === 0 &&
+          (walletScanSnapshot.warnings?.length ?? 0) === 0
         );
         const approvedCandidates = evaluateSolanaCandidates(
           solana?.data ?? [],
@@ -452,6 +454,7 @@ export default {
           transactionsChecked: 0,
           eventsFlagged: 0,
           errors: [],
+          warnings: [],
           scannedAt: new Date().toISOString()
         };
         if (env.DB) {
