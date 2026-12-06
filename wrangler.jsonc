@@ -4,14 +4,33 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-03",
   "workers_dev": true,
-  "ai": { "binding": "AI" },
+  "ai": {
+    "binding": "AI"
+  },
   "d1_databases": [
-    { "binding": "DB", "database_name": "dominion-grok-db", "migrations_dir": "./migrations" }
+    {
+      "binding": "DB",
+      "database_name": "dominion-grok-db",
+      "migrations_dir": "./migrations",
+      "database_id": "3641e7f7-5d11-43f7-bae9-ea7804c30a28"
+    }
   ],
   "kv_namespaces": [
-    { "binding": "CACHE", "id": "REPLACE_AFTER_CREATING_KV_NAMESPACE" }
+    {
+      "binding": "CACHE",
+      "id": "cd26e60639604e07a362c71fe1ce83e6"
+    }
   ],
-  "assets": { "directory": "./public", "binding": "ASSETS" },
-  "triggers": { "crons": ["* * * * *"] },
-  "observability": { "enabled": true }
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
+  },
+  "observability": {
+    "enabled": true
+  }
 }
