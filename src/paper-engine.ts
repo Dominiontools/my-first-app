@@ -149,7 +149,12 @@ export async function createPaperBuy(
 export async function closePaperTrade(
   db: D1Database,
   tradeId: string,
-  marketExitPriceUsd: number
+  marketExitPriceUsd: number,
+  exitMetadata: {
+    reason: string;
+    stopLossPercent?: number;
+    priceSource?: string;
+  } = { reason: "UNSPECIFIED" }
 ): Promise<{ trade: PaperTrade; portfolio: PaperPortfolio; realizedPnlUsd: number }> {
   assertPaperOnly();
   if (!Number.isFinite(marketExitPriceUsd) || marketExitPriceUsd <= 0) {
@@ -180,7 +185,20 @@ export async function closePaperTrade(
     ).bind(portfolio.cash_balance + proceeds),
     db.prepare(
       "INSERT INTO agent_events (agent_id, event_type, symbol, decision, details_json) VALUES ('paper-execution', 'PAPER_SELL', ?, 'CLOSED', ?)"
-    ).bind(trade.symbol, JSON.stringify({ tradeId, realizedPnlUsd, exitFee, feeRate: PAPER_FEE_RATE, slippageRate: PAPER_SLIPPAGE_RATE }))
+    ).bind(trade.symbol, JSON.stringify({
+      tradeId,
+      reason: exitMetadata.reason,
+      marketExitPriceUsd,
+      simulatedFillPriceUsd: fillPrice,
+      entryPriceUsd: trade.entry_price,
+      returnPercentBeforeExitCosts: ((marketExitPriceUsd / trade.entry_price) - 1) * 100,
+      stopLossPercent: exitMetadata.stopLossPercent ?? null,
+      priceSource: exitMetadata.priceSource ?? null,
+      realizedPnlUsd,
+      exitFee,
+      feeRate: PAPER_FEE_RATE,
+      slippageRate: PAPER_SLIPPAGE_RATE
+    }))
   ]);
 
   const updated = await db.prepare(
