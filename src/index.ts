@@ -163,8 +163,9 @@ export default {
         ]);
         const major = majorResult.status === "fulfilled" ? majorResult.value : null;
         const solana = solanaResult.status === "fulfilled" ? solanaResult.value : null;
+        const safetyTokens = selectRotatingTokens(solana?.data ?? [], 3);
         const safetyResults = await Promise.allSettled(
-          selectRotatingTokens(solana?.data ?? [], 3).map((token) => getSolanaTokenSafety(env, token.address))
+          safetyTokens.map((token) => getSolanaTokenSafety(env, token.address))
         );
         const safetyEvidence = safetyResults
           .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof getSolanaTokenSafety>>> =>
@@ -199,7 +200,7 @@ export default {
           (walletScanSnapshot.warnings?.length ?? 0) === 0
         );
         const candidateDiagnostics = evaluateSolanaCandidateDiagnostics(
-          solana?.data ?? [],
+          safetyTokens,
           safetyEvidence,
           btcHourlyChangePercent,
           marketStatus.ok
@@ -555,8 +556,9 @@ export default {
             walletWatchResult.errors.push(error instanceof Error ? error.message : "Unknown wallet watch error");
           }
         }
+        const safetyTokens = selectRotatingTokens(solana.data, 3);
         const safetyResults = await Promise.allSettled(
-          selectRotatingTokens(solana.data, 3).map((token) => getSolanaTokenSafety(env, token.address))
+          safetyTokens.map((token) => getSolanaTokenSafety(env, token.address))
         );
         const safetyEvidence = safetyResults
           .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof getSolanaTokenSafety>>> =>
@@ -565,7 +567,7 @@ export default {
           .map((result) => ({ report: result.value.data, stale: result.value.stale }));
         const btcHourlyChangePercent = major.data.find((market) => market.symbol === "BTC")?.change1hPercent ?? null;
         const candidates = evaluateSolanaCandidates(
-          solana.data,
+          safetyTokens,
           safetyEvidence,
           btcHourlyChangePercent,
           marketStatus.ok
