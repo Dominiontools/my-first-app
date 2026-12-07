@@ -271,7 +271,7 @@ export async function scanWalletWatchlist(
         }
         const transaction = await solanaRpc<ParsedTransaction | null>(
           "getTransaction",
-          [signatureInfo.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }],
+          [signatureInfo.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "confirmed" }],
           preferredRpcEndpoint
         );
         if (!transaction?.meta) throw new Error("A wallet transaction could not be loaded; its cursor was left unchanged.");
