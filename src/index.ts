@@ -614,6 +614,7 @@ export default {
         let closedByStopLoss = 0;
         let openedTrade: string | null = null;
         let paperEntryEligible = false;
+        let openPositionCount = 0;
 
         if (env.DB) {
           const existingTrades = await readPaperTrades(env.DB, 250);
@@ -656,6 +657,7 @@ export default {
           const openCount = existingTrades.filter((item) =>
             item.status === "OPEN" && !closedTokens.has(item.token_address ?? "")
           ).length;
+          openPositionCount = openCount;
           const nextCandidate = candidates.find((candidate) =>
             !existingTrades.some((trade) =>
               trade.status === "OPEN" && trade.token_address === candidate.token.address
@@ -704,10 +706,10 @@ export default {
           { agent:"liquidity", type:"LIQUIDITY_CHECK", decision:safetyTokens.length ? "CANDIDATES_MEASURED" : "NO_ELIGIBLE_POOLS", details:{ minimumLiquidityUsd:RISK_RULES.minimumLiquidityUsd, candidates:safetyTokens.map(token=>({symbol:token.symbol,liquidityUsd:token.liquidityUsd,volume24hUsd:token.volume24hUsd,passes:(token.liquidityUsd??0)>=RISK_RULES.minimumLiquidityUsd})) } },
           { agent:"contract-safety", type:"CONTRACT_CHECK", decision:safetyEvidence.length ? "SAFETY_EVIDENCE_RECEIVED" : "WAITING_FOR_EVIDENCE", details:{ reports:safetyEvidence.map(item=>({symbol:item.report.symbol,mintAuthorityRevoked:item.report.mintAuthorityRevoked,freezeAuthorityRevoked:item.report.freezeAuthorityRevoked,rugged:item.report.rugged,riskScoreNormalized:item.report.riskScoreNormalized,stale:item.stale})) } },
           { agent:"chief-market", type:"MACRO_CHECK", decision:btcHourlyChangePercent===null ? "WAITING_FOR_BTC" : btcHourlyChangePercent<=-2.5 ? "RISK_OFF" : "NORMAL", details:{btcHourlyChangePercent, riskOffTriggerPercent:-2.5} },
-          { agent:"trend", type:"TREND_CHECK", decision:diagnostics.some(item=>item.token.change1hPercent!==null&&item.token.change5mPercent!==null) ? "MOMENTUM_MEASURED" : "WAITING_FOR_MOMENTUM", details:{ candidates:diagnostics.map(item=>({symbol:item.token.symbol,change1hPercent:item.token.change1hPercent,change5mPercent:item.token.change5mPercent,trendPass:item.validation.reasons.includes("Trend conditions are not satisfied.")===false})) } },
+          { agent:"trend", type:"TREND_CHECK", decision:diagnostics.some(item=>item.token.change1hPercent!==null&&item.token.change5mPercent!==null) ? "MOMENTUM_MEASURED" : "WAITING_FOR_MOMENTUM", details:{ candidates:diagnostics.map(item=>({symbol:item.token.symbol,change1hPercent:item.token.change1hPercent,change5mPercent:item.token.change5mPercent,momentumAvailable:item.token.change1hPercent!==null&&item.token.change5mPercent!==null})) } },
           { agent:"validator", type:"SIGNAL_VALIDATION", decision:candidates.length ? "SIGNALS_APPROVED" : "NO_SIGNAL_PASSED", details:{ approved:candidates.length, evaluated:diagnostics.length, candidates:diagnostics.map(item=>({symbol:item.token.symbol,approved:item.validation.approved,reasons:item.validation.reasons,missingEvidence:item.validation.missingEvidence})) } },
           { agent:"sizer", type:"POSITION_SIZING", decision:candidates.length ? "SIZES_CALCULATED" : "NO_APPROVED_SIGNAL", details:{ sizes:candidates.map(item=>({symbol:item.token.symbol,positionPercent:item.positionPercent,liquidityUsd:item.token.liquidityUsd,marketCapUsd:item.token.marketCapUsd})), standardPercent:STRATEGY_DEFAULTS.standardPositionPercent,strongPercent:STRATEGY_DEFAULTS.strongSignalPositionPercent } },
-          { agent:"stop-loss", type:"POSITION_MONITOR", decision:closedByStopLoss ? "STOP_LOSS_EXECUTED" : openPaperPositions > 0 ? "POSITIONS_CHECKED" : "NO_OPEN_POSITIONS", details:{ openPositions:openPaperPositions,closedByStopLoss,priceSources:"fresh market prices only; missing/stale prices do not trigger exits" } },
+          { agent:"stop-loss", type:"POSITION_MONITOR", decision:closedByStopLoss ? "STOP_LOSS_EXECUTED" : openPaperPositions > 0 ? "POSITIONS_CHECKED" : "NO_OPEN_POSITIONS", details:{ openPositions:openPositionCount,closedByStopLoss,priceSources:"fresh market prices only; missing/stale prices do not trigger exits" } },
           { agent:"paper-execution", type:"PAPER_EXECUTION", decision:openedTrade ? "PAPER_BUY_FILLED" : candidates.length ? "NO_ORDER_PLACED" : "ENTRY_BLOCKED", details:{ openedTrade,approvedCandidates:candidates.length,openPositionLimit:RISK_RULES.maximumOpenPaperPositions, paperTradingOnly:true, reason:openedTrade ? "Validated paper order was recorded." : candidates.length ? "No eligible new order after duplicate-position and capacity checks." : "No candidate passed validation; no order was fabricated." } },
           { agent:"reporting", type:"SCAN_REPORT", decision:"SCAN_RECORDED", details:{ paperTradingOnly:true, scannedAt:scanTime, closedByStopLoss,openedTrade,approvedCandidates:candidates.length,openPositions:openPaperPositions } }
         ];
