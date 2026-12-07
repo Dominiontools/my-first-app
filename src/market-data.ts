@@ -20,6 +20,18 @@ interface KrakenOhlcResponse {
   error: string[];
   result: Record<string, KrakenCandle[] | number>;
 }
+interface CoinbaseTicker {
+  price: string;
+  volume: string;
+  time: string;
+}
+interface CoinbaseStats {
+  open: number;
+  high: number;
+  low: number;
+  volume: number;
+}
+type CoinbaseCandle = [number, number, number, number, number, number];
 interface GeckoToken {
   id: string;
   type: string;
@@ -67,7 +79,7 @@ export interface MajorMarket {
   volume24hUsd: number;
   marketCapUsd: number | null;
   updatedAt: string;
-  source: "Kraken public spot API";
+  source: "Kraken / Coinbase public spot APIs";
 }
 export interface SolanaTokenMarket {
   chain: "solana";
@@ -146,60 +158,116 @@ function numberOrNull (value: unknown): number | null {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
+async function getCoinbaseMajorMarkets(): Promise<MajorMarket[]> {
+  const definitions = [
+    { symbol: "BTC", product: "BTC-USD" },
+    { symbol: "ETH", product: "ETH-USD" },
+    { symbol: "SOL", product: "SOL-USD" }
+  ];
+  const [tickers, stats, btcCandles] = await Promise.all([
+    Promise.all(definitions.map((item) =>
+      fetchJson<CoinbaseTicker>(`https://api.exchange.coinbase.com/products/${item.product}/ticker`)
+    )),
+    Promise.all(definitions.map((item) =>
+      fetchJson<CoinbaseStats>(`https://api.exchange.coinbase.com/products/${item.product}/stats`)
+    )),
+    fetchJson<CoinbaseCandle[]>(
+      "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60"
+    )
+  ]);
+  const oneHourAgo = Math.floor(Date.now() / 1000) - 60 * 60;
+  const referenceCandle = btcCandles.find((candle) => Number(candle[0]) <= oneHourAgo);
+  const btcHourReference = referenceCandle ? Number(referenceCandle[4]) : null;
+  return definitions.map((definition, index) => {
+    const ticker = tickers[index];
+    const day = stats[index];
+    const priceUsd = Number(ticker.price);
+    const open24h = Number(day.open);
+    return {
+      symbol: definition.symbol,
+      pair: `${definition.symbol}/USD`,
+      priceUsd,
+      change1hPercent: definition.symbol === "BTC" && btcHourReference && btcHourReference > 0
+        ? ((priceUsd - btcHourReference) / btcHourReference) * 100
+        : null,
+      change24hPercent: open24h > 0 ? ((priceUsd - open24h) / open24h) * 100 : 0,
+      high24h: numberOrNull(day.high),
+      low24h: numberOrNull(day.low),
+      volume24hUsd: Number(day.volume) * priceUsd,
+      marketCapUsd: null,
+      updatedAt: ticker.time,
+      source: "Kraken / Coinbase public spot APIs"
+    };
+  }).filter((market) =>
+    Number.isFinite(market.priceUsd) && market.priceUsd > 0 &&
+    Number.isFinite(market.change24hPercent)
+  );
+}
 export async function getMajorMarkets (env: MarketEnv): Promise<CachedPayload<MajorMarket[]>> {
-  return cached (env, "majors:kraken", 60, "Kraken public spot API", async () => {
-    const [tickerResponse, ohlcResponse] = await Promise.all([
-      fetchJson<KrakenTickerResponse> (
-        "https://api.kraken.com/0/public/Ticker?pair=XBTUSD%2CETHUSD%2CSOLUSD"
-      ),
-      fetchJson<KrakenOhlcResponse> (
-        "https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1"
-      )
-    ]);
-    if (tickerResponse.error.length) {
-      throw new Error(`Kraken ticker error: ${tickerResponse.error.join(", ")}`);
+  return cached (env, "majors:kraken-coinbase", 60, "Kraken / Coinbase public spot APIs", async () => {
+    try {
+      const [tickerResponse, ohlcResponse] = await Promise.all([
+        fetchJson<KrakenTickerResponse>(
+          "https://api.kraken.com/0/public/Ticker?pair=XBTUSD%2CETHUSD%2CSOLUSD"
+        ),
+        fetchJson<KrakenOhlcResponse>(
+          "https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1"
+        )
+      ]);
+      if (tickerResponse.error.length) {
+        throw new Error(`Kraken ticker error: ${tickerResponse.error.join(", ")}`);
+      }
+      if (ohlcResponse.error.length) {
+        throw new Error(`Kraken OHLC error: ${ohlcResponse.error.join(", ")}`);
+      }
+      const btcCandles = Object.values(ohlcResponse.result).find(Array.isArray) as KrakenCandle[] | undefined;
+      const oneHourAgo = Math.floor(Date.now() / 1000) - 60 * 60;
+      const referenceCandle = btcCandles
+        ?.filter((candle) => Number(candle[0]) <= oneHourAgo)
+        .at(-1);
+      const btcHourReference = referenceCandle ? Number(referenceCandle[4]) : null;
+      const definitions = [
+        { symbol: "BTC", pair: "XXBTZUSD" },
+        { symbol: "ETH", pair: "XETHZUSD" },
+        { symbol: "SOL", pair: "SOLUSD" }
+      ];
+      const markets = definitions.map((definition): MajorMarket | null => {
+        const ticker = tickerResponse.result[definition.pair];
+        if (!ticker) return null;
+        const priceUsd = Number(ticker.c[0]);
+        const open24h = Number(ticker.o);
+        const volumeBase = Number(ticker.v[1]);
+        return {
+          symbol: definition.symbol,
+          pair: `${definition.symbol}/USD`,
+          priceUsd,
+          change1hPercent: definition.symbol === "BTC" && btcHourReference && btcHourReference > 0
+            ? ((priceUsd - btcHourReference) / btcHourReference) * 100
+            : null,
+          change24hPercent: open24h > 0 ? ((priceUsd - open24h) / open24h) * 100 : 0,
+          high24h: numberOrNull(ticker.h[1]),
+          low24h: numberOrNull(ticker.l[1]),
+          volume24hUsd: volumeBase * priceUsd,
+          marketCapUsd: null,
+          updatedAt: new Date().toISOString(),
+          source: "Kraken / Coinbase public spot APIs"
+        };
+      }).filter((market): market is MajorMarket =>
+        market !== null && Number.isFinite(market.priceUsd) && market.priceUsd > 0
+      );
+      if (markets.length !== 3) throw new Error("Kraken returned an incomplete major-market set.");
+      return markets;
+    } catch (krakenError) {
+      try {
+        const fallback = await getCoinbaseMajorMarkets();
+        if (fallback.length !== 3) throw new Error("Coinbase returned an incomplete major-market set.");
+        return fallback;
+      } catch (coinbaseError) {
+        throw new Error(
+          `Kraken failed (${krakenError instanceof Error ? krakenError.message : "unknown error"}); Coinbase fallback failed (${coinbaseError instanceof Error ? coinbaseError.message : "unknown error"}).`
+        );
+      }
     }
-    if (ohlcResponse.error.length) {
-      throw new Error(`Kraken OHLC error: ${ohlcResponse.error.join(", ")}`);
-    }
-    const btcCandles = Object.values(ohlcResponse.result).find(Array.isArray) as KrakenCandle[] | undefined;
-    const oneHourAgo = Math.floor(Date.now() / 1000) - 60 * 60;
-    // Use the one-minute candle nearest to (but not newer than) one hour ago.
-    // The last Kraken candle is still forming, so using its open would measure
-    // only the current clock hour rather than a rolling one-hour move.
-    const referenceCandle = btcCandles
-      ?.filter((candle) => Number(candle[0]) <= oneHourAgo)
-      .at(-1);
-    const btcHourReference = referenceCandle ? Number(referenceCandle[4]) : null;
-    const definitions = [
-      { symbol: "BTC", pair: "XXBTZUSD" },
-      { symbol: "ETH", pair: "XETHZUSD" },
-      { symbol: "SOL", pair: "SOLUSD" }
-    ];
-    return definitions.map((definition): MajorMarket | null => {
-      const ticker = tickerResponse.result[definition.pair];
-      if (!ticker) return null;
-      const priceUsd = Number(ticker.c[0]);
-      const open24h = Number(ticker.o);
-      const volumeBase = Number(ticker.v[1]);
-      return {
-        symbol: definition.symbol,
-        pair: `${definition.symbol}/USD`,
-        priceUsd,
-        change1hPercent: definition.symbol === "BTC" && btcHourReference && btcHourReference > 0
-          ? ((priceUsd - btcHourReference) / btcHourReference) * 100
-          : null,
-        change24hPercent: open24h > 0 ? ((priceUsd - open24h) / open24h) * 100 : 0,
-        high24h: numberOrNull(ticker.h[1]),
-        low24h: numberOrNull(ticker.l[1]),
-        volume24hUsd: volumeBase * priceUsd,
-        marketCapUsd: null,
-        updatedAt: new Date().toISOString(),
-        source: "Kraken public spot API"
-      };
-    }).filter((market): market is MajorMarket =>
-      market !== null && Number.isFinite(market.priceUsd) && market.priceUsd > 0
-    );
   });
 }
 interface DexScreenerProfile {
