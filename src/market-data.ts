@@ -458,7 +458,7 @@ export async function getLatestSolanaTokens (env: MarketEnv): Promise<CachedPayl
       const createdAt = attributes.pool_created_at ? Date.parse(attributes.pool_created_at) : null;
       const previous = tokensByAddress.get(address);
       const poolLiquidity = numberOrNull(attributes.reserve_in_usd) ?? 0;
-      const poolVolume = numberOrNull(volume.h24) ?? 0;
+      const poolVolume = numberOrNull(attributes.volume_usd?.h24) ?? 0;
       if (previous) {
         const previousLiquidity = previous.liquidityUsd ?? 0;
         const previousVolume = previous.volume24hUsd ?? 0;
