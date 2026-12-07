@@ -65,11 +65,18 @@ const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 const MAX_WALLETS_PER_SCAN = 2;
 const MAX_TRANSACTIONS_PER_WALLET_PER_SCAN = 3;
 
-async function solanaRpc<T>(method: string, params: unknown[]): Promise<T> {
+async function solanaRpc<T>(
+  method: string,
+  params: unknown[],
+  preferredEndpoint?: string
+): Promise<T> {
   const failures: string[] = [];
-  const startIndex = rpcStartIndex++ % SOLANA_RPCS.length;
-  for (let attempt = 0; attempt < SOLANA_RPCS.length; attempt += 1) {
-    const endpoint = SOLANA_RPCS[(startIndex + attempt) % SOLANA_RPCS.length];
+  const endpoints = preferredEndpoint
+    ? [preferredEndpoint, ...SOLANA_RPCS.filter((endpoint) => endpoint !== preferredEndpoint)]
+    : SOLANA_RPCS;
+  const startIndex = preferredEndpoint ? 0 : rpcStartIndex++ % endpoints.length;
+  for (let attempt = 0; attempt < endpoints.length; attempt += 1) {
+    const endpoint = endpoints[(startIndex + attempt) % endpoints.length];
     const host = new URL(endpoint).host;
     try {
       const response = await fetch(endpoint, {
@@ -186,7 +193,8 @@ export async function countEnabledWallets(db: D1Database): Promise<number> {
 
 export async function scanWalletWatchlist(
   db: D1Database,
-  solPriceUsd: number | null
+  solPriceUsd: number | null,
+  preferredRpcEndpoint?: string
 ): Promise<WalletWatchResult> {
   const scannedAt = new Date().toISOString();
   const result: WalletWatchResult = {
@@ -217,7 +225,8 @@ export async function scanWalletWatchlist(
       const minimumBuyUsd = Math.max(100, Number(wallet.minimum_buy_usd) || 100);
       const signatures = await solanaRpc<SignatureInfo[]>(
         "getSignaturesForAddress",
-        [wallet.wallet_address, { limit: 100, commitment: "confirmed" }]
+        [wallet.wallet_address, { limit: 100, commitment: "confirmed" }],
+        preferredRpcEndpoint
       );
       result.walletsChecked += 1;
       const latest = signatures[0]?.signature ?? null;
@@ -254,7 +263,8 @@ export async function scanWalletWatchlist(
         }
         const transaction = await solanaRpc<ParsedTransaction | null>(
           "getTransaction",
-          [signatureInfo.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }]
+          [signatureInfo.signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" }],
+          preferredRpcEndpoint
         );
         if (!transaction?.meta) throw new Error("A wallet transaction could not be loaded; its cursor was left unchanged.");
         result.transactionsChecked += 1;
