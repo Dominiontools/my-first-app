@@ -49,12 +49,34 @@ async function getLastWalletScan(db: D1Database): Promise<WalletWatchResult | nu
   }
 }
 
-function selectRotatingTokens<T>(tokens: T[], limit: number): T[] {
-  if (tokens.length <= limit) return tokens.slice(0, limit);
-  const start = (Math.floor(Date.now() / 60_000) * limit) % tokens.length;
+function selectRotatingTokens<
+  T extends {
+    priceUsd: number | null;
+    liquidityUsd: number | null;
+    marketCapUsd: number | null;
+    volume24hUsd: number | null;
+  }
+>(tokens: T[], limit: number): T[] {
+  // Never spend RugCheck calls on pools that already fail the configured
+  // minimum liquidity or lack the price/market-cap evidence required to size.
+  // Rank the qualifying universe by executable-market quality, then rotate
+  // through it so the same three newest pools are not repeatedly inspected.
+  const eligible = tokens
+    .filter((token) =>
+      token.priceUsd !== null && Number.isFinite(token.priceUsd) && token.priceUsd > 0 &&
+      token.marketCapUsd !== null && Number.isFinite(token.marketCapUsd) && token.marketCapUsd > 0 &&
+      token.liquidityUsd !== null && Number.isFinite(token.liquidityUsd) &&
+      token.liquidityUsd >= RISK_RULES.minimumLiquidityUsd
+    )
+    .sort((a, b) =>
+      (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0) ||
+      (b.volume24hUsd ?? 0) - (a.volume24hUsd ?? 0)
+    );
+  if (eligible.length <= limit) return eligible.slice(0, limit);
+  const start = (Math.floor(Date.now() / 60_000) * limit) % eligible.length;
   return Array.from(
-    { length: Math.min(limit, tokens.length) },
-    (_, index) => tokens[(start + index) % tokens.length]
+    { length: Math.min(limit, eligible.length) },
+    (_, index) => eligible[(start + index) % eligible.length]
   );
 }
 
