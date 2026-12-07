@@ -562,7 +562,16 @@ export default {
               currentPrice,
               RISK_RULES.stopLossPercent
             )) {
-              await closePaperTrade(env.DB, trade.id, currentPrice);
+              const priceSource = trade.chain === "solana"
+                ? (openTokenPrices[trade.token_address ?? ""] !== undefined
+                  ? "fresh-token-price-endpoint"
+                  : "fresh-solana-market-snapshot")
+                : "fresh-major-market-snapshot";
+              await closePaperTrade(env.DB, trade.id, currentPrice, {
+                reason: "STOP_LOSS",
+                stopLossPercent: RISK_RULES.stopLossPercent,
+                priceSource
+              });
               if (trade.token_address) closedTokens.add(trade.token_address);
               closedByStopLoss += 1;
             }
