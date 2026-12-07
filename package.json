@@ -10,11 +10,11 @@
     "build:android-web": "node scripts/build-android-web.mjs"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20260702.1",
-    "@capacitor/android": "^7.4.3",
-    "@capacitor/cli": "^7.4.3",
-    "@capacitor/core": "^7.4.3",
-    "typescript": "^5.9.3",
-    "wrangler": "^4.50.0"
+    "@cloudflare/workers-types": "5.20261203.1",
+    "@capacitor/android": "7.4.3",
+    "@capacitor/cli": "7.4.3",
+    "@capacitor/core": "7.4.3",
+    "typescript": "5.9.3",
+    "wrangler": "4.171.1"
   }
 }
