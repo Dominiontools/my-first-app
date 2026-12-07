@@ -341,6 +341,7 @@ export default {
           source: result.source,
           updatedAt: result.cachedAt,
           stale: result.stale,
+          lastError: result.lastError ?? null,
           markets: result.data
         });
       } catch (error) {
@@ -358,6 +359,7 @@ export default {
           source: result.source,
           updatedAt: result.cachedAt,
           stale: result.stale,
+          lastError: result.lastError ?? null,
           count: result.data.length,
           markets: result.data
         });
@@ -397,8 +399,8 @@ export default {
         const major = majorResult.status === "fulfilled" ? majorResult.value : null;
         const solana = solanaResult.status === "fulfilled" ? solanaResult.value : null;
         const errors = {
-          majors: majorResult.status === "rejected" ? String(majorResult.reason) : null,
-          solana: solanaResult.status === "rejected" ? String(solanaResult.reason) : null
+          majors: majorResult.status === "rejected" ? String(majorResult.reason) : major?.lastError ?? null,
+          solana: solanaResult.status === "rejected" ? String(solanaResult.reason) : solana?.lastError ?? null
         };
         return json({
           status: {
