@@ -36,6 +36,19 @@ const json = (data: unknown, status = 200) =>
     }
   });
 
+async function getLastWalletScan(db: D1Database): Promise<WalletWatchResult | null> {
+  const row = await db.prepare(
+    "SELECT details_json FROM agent_events WHERE agent_id = 'scanner' AND event_type = 'SCHEDULED_SCAN' ORDER BY id DESC LIMIT 1"
+  ).first<{ details_json: string | null }>();
+  if (!row?.details_json) return null;
+  try {
+    const snapshot = JSON.parse(row.details_json) as { walletWatch?: WalletWatchResult };
+    return snapshot.walletWatch ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -107,11 +120,11 @@ export default {
       }
     }
     if (request.method === "GET" && url.pathname === "/api/wallets/status") {
-      if (!env.DB || !env.CACHE) return json({ error: "D1 or KV binding is not configured." }, 503);
+      if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
       try {
         const [walletCount, snapshot] = await Promise.all([
           countEnabledWallets(env.DB),
-          env.CACHE.get<WalletWatchResult>("system:last-wallet-scan", "json")
+          getLastWalletScan(env.DB)
         ]);
         return json({
           walletCount,
@@ -166,8 +179,8 @@ export default {
         };
         const btcHourlyChangePercent = major?.data.find((market) => market.symbol === "BTC")?.change1hPercent ?? null;
         const walletWatchlistCount = env.DB ? await countEnabledWallets(env.DB) : 0;
-        const walletScanSnapshot = env.CACHE
-          ? await env.CACHE.get<WalletWatchResult>("system:last-wallet-scan", "json")
+        const walletScanSnapshot = env.DB
+          ? await getLastWalletScan(env.DB)
           : null;
         const walletWatchFeedHealthy = Boolean(
           walletWatchlistCount > 0 &&
@@ -486,15 +499,15 @@ export default {
     ctx: ExecutionContext
   ): Promise<void> {
     ctx.waitUntil((async () => {
-      const lockKey = "system:paper-scan-lock";
       let acquiredLock = false;
       try {
-        if (env.CACHE) {
-          const lock = await env.CACHE.get<{ startedAt: number }>(lockKey, "json");
-          if (lock && Date.now() - lock.startedAt < 55000) return;
-          await env.CACHE.put(lockKey, JSON.stringify({ startedAt: Date.now() }), {
-            expirationTtl: 60
-          });
+        // Use one reserved D1 event row as a scan lease instead of per-minute
+        // KV writes. The conditional UPSERT is atomic and the row is reused.
+        if (env.DB) {
+          const lock = await env.DB.prepare(
+            "INSERT INTO agent_events (id, agent_id, event_type, decision, details_json, created_at) VALUES (-1, 'scanner', 'SCAN_LOCK', 'ACQUIRED', ?, CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET decision = 'ACQUIRED', details_json = excluded.details_json, created_at = CURRENT_TIMESTAMP WHERE agent_events.created_at < datetime('now', '-55 seconds')"
+          ).bind(JSON.stringify({ startedAt: Date.now() })).run();
+          if ((lock.meta.changes ?? 0) === 0) return;
           acquiredLock = true;
         }
 
@@ -518,11 +531,6 @@ export default {
           } catch (error) {
             walletWatchResult.errors.push(error instanceof Error ? error.message : "Unknown wallet watch error");
           }
-        }
-        if (env.CACHE) {
-          await env.CACHE.put("system:last-wallet-scan", JSON.stringify(walletWatchResult), {
-            expirationTtl: 3600
-          });
         }
         const safetyResults = await Promise.allSettled(
           solana.data.slice(0, 3).map((token) => getSolanaTokenSafety(env, token.address))
@@ -634,11 +642,6 @@ export default {
           paperTradingOnly: true,
           paperEntryGate: paperEntryEligible ? "OPEN" : "CLOSED"
         };
-        if (env.CACHE) {
-          await env.CACHE.put("system:last-scan", JSON.stringify(snapshot), {
-            expirationTtl: 3600
-          });
-        }
         if (env.DB) {
           await env.DB.prepare(
             "INSERT INTO agent_events (agent_id, event_type, decision, details_json) VALUES ('scanner', 'SCHEDULED_SCAN', 'CANDIDATES_APPROVED', ?)"
@@ -646,21 +649,17 @@ export default {
         }
       } catch (error) {
         const detail = error instanceof Error ? error.message : "Unknown scheduled scan error";
-        if (env.CACHE) {
-          await env.CACHE.put("system:last-scan-error", JSON.stringify({
-            at: new Date().toISOString(),
-            error: detail
-          }), {
-            expirationTtl: 3600
-          });
-        }
         if (env.DB) {
           await env.DB.prepare(
             "INSERT INTO agent_events (agent_id, event_type, decision, details_json) VALUES ('scanner', 'SCHEDULED_SCAN', 'FAILED', ?)"
           ).bind(JSON.stringify({ error: detail })).run();
         }
       } finally {
-        if (env.CACHE && acquiredLock) await env.CACHE.delete(lockKey);
+        if (env.DB && acquiredLock) {
+          await env.DB.prepare(
+            "UPDATE agent_events SET decision = 'RELEASED', created_at = datetime('now', '-60 seconds') WHERE id = -1 AND agent_id = 'scanner' AND event_type = 'SCAN_LOCK'"
+          ).run().catch(() => undefined);
+        }
       }
     })());
   }
