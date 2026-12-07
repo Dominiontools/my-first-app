@@ -121,6 +121,21 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/agents") {
       return json({ agents: AGENTS, count: AGENTS.length });
     }
+    if (request.method === "GET" && url.pathname === "/api/agents/events") {
+      if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
+      try {
+        const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? "60") || 60));
+        const result = await env.DB.prepare(
+          "SELECT id, agent_id, event_type, symbol, decision, details_json, created_at FROM agent_events WHERE id > 0 AND agent_id != 'market-cache' ORDER BY id DESC LIMIT ?"
+        ).bind(limit).all();
+        return json({ count: result.results?.length ?? 0, events: result.results ?? [] });
+      } catch (error) {
+        return json({
+          error: "Agent activity could not be loaded.",
+          detail: error instanceof Error ? error.message : "Unknown database error"
+        }, 500);
+      }
+    }
     if (request.method === "GET" && url.pathname === "/api/wallets/watchlist") {
       if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
       try {
@@ -675,24 +690,39 @@ export default {
           }
         }
 
-        const snapshot = {
-          scheduledAt: new Date().toISOString(),
-          cron: controller.cron,
-          majorMarkets: major.data.length,
-          solanaProfiles: solana.data.length,
-          safetyReports: safetyEvidence.length,
-          walletWatch: walletWatchResult,
-          approvedCandidates: candidates.length,
-          closedByStopLoss,
-          openedTrade,
-          marketStatus,
-          paperTradingOnly: true,
-          paperEntryGate: paperEntryEligible ? "OPEN" : "CLOSED"
-        };
+        const scanTime = new Date().toISOString();
+        const diagnostics = evaluateSolanaCandidateDiagnostics(
+          safetyTokens,
+          safetyEvidence,
+          btcHourlyChangePercent,
+          marketStatus.ok
+        );
+        const eventRows: Array<{agent:string; type:string; symbol?:string|null; decision:string; details:Record<string,unknown>}> = [
+          { agent:"scanner", type:"MARKET_SCAN", decision:marketStatus.ok ? "SCAN_COMPLETE" : "DATA_DEGRADED", details:{ majorMarkets:major.data.length, discoveredProfiles:solana.data.length, safetyCandidates:safetyTokens.length, feedStatus:marketStatus, scannedAt:scanTime } },
+          { agent:"copy-watch", type:"WALLET_SCAN", decision:walletWatchResult.errors.length ? "SCAN_ERROR" : walletWatchResult.eventsFlagged > 0 ? "BUYS_FLAGGED" : "NO_ACTIVITY", details:{ ...walletWatchResult, watchlistWallets:env.DB ? await countEnabledWallets(env.DB) : 0, note:walletWatchResult.eventsFlagged > 0 ? "Observed wallet transactions were flagged for review." : "No qualifying wallet buy was observed in this scan; no copy order was placed." } },
+          { agent:"holder-watch", type:"HOLDER_CHECK", decision:safetyEvidence.length ? "REPORTS_RECEIVED" : "NO_REPORTS", details:{ reports:safetyEvidence.length, tokens:safetyEvidence.map(item=>({ symbol:item.report.symbol, top10HolderPercent:item.report.top10HolderPercent, stale:item.stale })) } },
+          { agent:"liquidity", type:"LIQUIDITY_CHECK", decision:safetyTokens.length ? "CANDIDATES_MEASURED" : "NO_ELIGIBLE_POOLS", details:{ minimumLiquidityUsd:RISK_RULES.minimumLiquidityUsd, candidates:safetyTokens.map(token=>({symbol:token.symbol,liquidityUsd:token.liquidityUsd,volume24hUsd:token.volume24hUsd,passes:(token.liquidityUsd??0)>=RISK_RULES.minimumLiquidityUsd})) } },
+          { agent:"contract-safety", type:"CONTRACT_CHECK", decision:safetyEvidence.length ? "SAFETY_EVIDENCE_RECEIVED" : "WAITING_FOR_EVIDENCE", details:{ reports:safetyEvidence.map(item=>({symbol:item.report.symbol,mintAuthorityRevoked:item.report.mintAuthorityRevoked,freezeAuthorityRevoked:item.report.freezeAuthorityRevoked,rugged:item.report.rugged,riskScoreNormalized:item.report.riskScoreNormalized,stale:item.stale})) } },
+          { agent:"chief-market", type:"MACRO_CHECK", decision:btcHourlyChangePercent===null ? "WAITING_FOR_BTC" : btcHourlyChangePercent<=-2.5 ? "RISK_OFF" : "NORMAL", details:{btcHourlyChangePercent, riskOffTriggerPercent:-2.5} },
+          { agent:"trend", type:"TREND_CHECK", decision:diagnostics.some(item=>item.token.change1hPercent!==null&&item.token.change5mPercent!==null) ? "MOMENTUM_MEASURED" : "WAITING_FOR_MOMENTUM", details:{ candidates:diagnostics.map(item=>({symbol:item.token.symbol,change1hPercent:item.token.change1hPercent,change5mPercent:item.token.change5mPercent,trendPass:item.validation.reasons.includes("Trend conditions are not satisfied.")===false})) } },
+          { agent:"validator", type:"SIGNAL_VALIDATION", decision:candidates.length ? "SIGNALS_APPROVED" : "NO_SIGNAL_PASSED", details:{ approved:candidates.length, evaluated:diagnostics.length, candidates:diagnostics.map(item=>({symbol:item.token.symbol,approved:item.validation.approved,reasons:item.validation.reasons,missingEvidence:item.validation.missingEvidence})) } },
+          { agent:"sizer", type:"POSITION_SIZING", decision:candidates.length ? "SIZES_CALCULATED" : "NO_APPROVED_SIGNAL", details:{ sizes:candidates.map(item=>({symbol:item.token.symbol,positionPercent:item.positionPercent,liquidityUsd:item.token.liquidityUsd,marketCapUsd:item.token.marketCapUsd})), standardPercent:STRATEGY_DEFAULTS.standardPositionPercent,strongPercent:STRATEGY_DEFAULTS.strongSignalPositionPercent } },
+          { agent:"stop-loss", type:"POSITION_MONITOR", decision:closedByStopLoss ? "STOP_LOSS_EXECUTED" : openPaperPositions > 0 ? "POSITIONS_CHECKED" : "NO_OPEN_POSITIONS", details:{ openPositions:openPaperPositions,closedByStopLoss,priceSources:"fresh market prices only; missing/stale prices do not trigger exits" } },
+          { agent:"paper-execution", type:"PAPER_EXECUTION", decision:openedTrade ? "PAPER_BUY_FILLED" : candidates.length ? "NO_ORDER_PLACED" : "ENTRY_BLOCKED", details:{ openedTrade,approvedCandidates:candidates.length,openPositionLimit:RISK_RULES.maximumOpenPaperPositions, paperTradingOnly:true, reason:openedTrade ? "Validated paper order was recorded." : candidates.length ? "No eligible new order after duplicate-position and capacity checks." : "No candidate passed validation; no order was fabricated." } },
+          { agent:"reporting", type:"SCAN_REPORT", decision:"SCAN_RECORDED", details:{ paperTradingOnly:true, scannedAt:scanTime, closedByStopLoss,openedTrade,approvedCandidates:candidates.length,openPositions:openPaperPositions } }
+        ];
         if (env.DB) {
-          await env.DB.prepare(
-            "INSERT INTO agent_events (agent_id, event_type, decision, details_json) VALUES ('scanner', 'SCHEDULED_SCAN', 'CANDIDATES_APPROVED', ?)"
-          ).bind(JSON.stringify(snapshot)).run();
+          const statements = eventRows.map(event => env.DB!.prepare(
+            "INSERT INTO agent_events (agent_id,event_type,symbol,decision,details_json) VALUES (?,?,?,?,?)"
+          ).bind(event.agent,event.type,event.symbol ?? null,event.decision,JSON.stringify(event.details)));
+          statements.push(env.DB.prepare(
+            "INSERT INTO agent_events (agent_id,event_type,decision,details_json) VALUES ('scanner','SCHEDULED_SCAN','CANDIDATES_APPROVED',?)"
+          ).bind(JSON.stringify({
+            scheduledAt:scanTime,cron:controller.cron,majorMarkets:major.data.length,solanaProfiles:solana.data.length,
+            safetyReports:safetyEvidence.length,walletWatch:walletWatchResult,approvedCandidates:candidates.length,
+            closedByStopLoss,openedTrade,marketStatus,paperTradingOnly:true,paperEntryGate:paperEntryEligible ? "OPEN" : "CLOSED"
+          })));
+          await env.DB.batch(statements);
         }
       } catch (error) {
         const detail = error instanceof Error ? error.message : "Unknown scheduled scan error";
