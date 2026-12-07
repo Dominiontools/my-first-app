@@ -8,7 +8,7 @@ import {
   stopLossTriggered
 } from "./paper-engine";
 import { RISK_RULES, validatePaperEntry, type EntryRiskInput } from "./risk-engine";
-import { evaluateSolanaCandidates } from "./strategy";
+import { evaluateSolanaCandidateDiagnostics, evaluateSolanaCandidates } from "./strategy";
 import { countEnabledWallets, scanWalletWatchlist, type WalletWatchResult } from "./wallet-watch";
 import {
   getLatestSolanaTokens,
@@ -189,11 +189,14 @@ export default {
           walletScanSnapshot.errors.length === 0 &&
           (walletScanSnapshot.warnings?.length ?? 0) === 0
         );
-        const approvedCandidates = evaluateSolanaCandidates(
+        const candidateDiagnostics = evaluateSolanaCandidateDiagnostics(
           solana?.data ?? [],
           safetyEvidence,
           btcHourlyChangePercent,
           marketStatus.ok
+        );
+        const approvedCandidates = candidateDiagnostics.filter((candidate) =>
+          candidate.validation.approved && candidate.safety !== null && candidate.positionPercent !== null
         );
         let openPaperPositions = 0;
         if (env.DB) {
@@ -220,10 +223,21 @@ export default {
             symbol: candidate.token.symbol,
             address: candidate.token.address,
             priceUsd: candidate.token.priceUsd,
-            liquidityUsd: candidate.token.liquidityUsd ?? candidate.safety.liquidityUsd,
-            riskScoreNormalized: candidate.safety.riskScoreNormalized,
-            top10HolderPercent: candidate.safety.top10HolderPercent,
+            liquidityUsd: candidate.token.liquidityUsd ?? candidate.safety?.liquidityUsd ?? null,
+            riskScoreNormalized: candidate.safety?.riskScoreNormalized ?? null,
+            top10HolderPercent: candidate.safety?.top10HolderPercent ?? null,
             positionPercent: candidate.positionPercent
+          })),
+          candidateDiagnostics: candidateDiagnostics.slice(0, 20).map((candidate) => ({
+            symbol: candidate.token.symbol,
+            address: candidate.token.address,
+            approved: candidate.validation.approved,
+            reasons: candidate.validation.reasons,
+            missingEvidence: candidate.validation.missingEvidence,
+            safetyReportStale: candidate.safetyReportStale,
+            liquidityUsd: candidate.token.liquidityUsd ?? candidate.safety?.liquidityUsd ?? null,
+            top10HolderPercent: candidate.safety?.top10HolderPercent ?? null,
+            rugCheckScoreNormalized: candidate.safety?.riskScoreNormalized ?? null
           }))
         });
       } catch (error) {
