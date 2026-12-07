@@ -1,0 +1,9 @@
+{
+  "appId": "com.dominiontools.grok",
+  "appName": "Dominion Grok",
+  "webDir": "www",
+  "backgroundColor": "#080d18",
+  "android": {
+    "allowMixedContent": false
+  }
+}
