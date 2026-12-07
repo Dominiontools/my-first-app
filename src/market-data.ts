@@ -140,7 +140,11 @@ async function cached<T> (
     } catch {
       // A cache read failure must not stop live market data from loading.
     }
-  } else if (env.CACHE) {
+  }
+
+  // Reuse the old KV snapshot during the one-time migration to D1, or if
+  // the D1 cache row is unavailable. KV reads do not consume the write quota.
+  if (!previous && env.CACHE) {
     try {
       previous = await env.CACHE.get<{ data: T; cachedAt: string }>(cacheKey, "json");
     } catch {
