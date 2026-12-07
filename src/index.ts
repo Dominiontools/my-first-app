@@ -23,6 +23,7 @@ interface Env {
   DB?: D1Database;
   CACHE?: KVNamespace;
   ASSETS?: Fetcher;
+  SOLANA_RPC_URL?: string;
 }
 
 const json = (data: unknown, status = 200) =>
@@ -68,6 +69,7 @@ export default {
         aiBindingConfigured: Boolean(env.AI),
         databaseConfigured: Boolean(env.DB),
         cacheConfigured: Boolean(env.CACHE),
+        walletRpcConfigured: Boolean(env.SOLANA_RPC_URL),
         timestamp: new Date().toISOString()
       });
     }
@@ -113,6 +115,7 @@ export default {
         ]);
         return json({
           walletCount,
+          rpcConfigured: Boolean(env.SOLANA_RPC_URL),
           feedHealthy: Boolean(
             walletCount > 0 &&
             snapshot &&
@@ -509,7 +512,7 @@ export default {
         if (env.DB) {
           try {
             const solPriceUsd = major.data.find((market) => market.symbol === "SOL")?.priceUsd ?? null;
-            walletWatchResult = await scanWalletWatchlist(env.DB, solPriceUsd);
+            walletWatchResult = await scanWalletWatchlist(env.DB, solPriceUsd, env.SOLANA_RPC_URL);
           } catch (error) {
             walletWatchResult.errors.push(error instanceof Error ? error.message : "Unknown wallet watch error");
           }
