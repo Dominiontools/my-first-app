@@ -52,7 +52,8 @@ export function evaluateSolanaCandidateDiagnostics(
       oneHourMomentumPercent: token.change1hPercent,
       fiveMinuteMomentumPercent: token.change5mPercent,
       trendPass,
-      marketDataFresh: marketDataFresh && Boolean(evidence) && !evidence?.stale
+      marketDataFresh,
+      safetyDataFresh: evidence ? !evidence.stale : null
     });
 
     if (!safety || !validation.approved) {
