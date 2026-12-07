@@ -13,19 +13,27 @@ export interface ValidatedCandidate {
   positionPercent: 2.5 | 4 | 5 | 8;
 }
 
-export function evaluateSolanaCandidates(
+export interface CandidateEvaluation {
+  token: SolanaTokenMarket;
+  safety: SolanaTokenSafety | null;
+  validation: EntryRiskResult;
+  positionPercent: 2.5 | 4 | 5 | 8 | null;
+  safetyReportStale: boolean;
+}
+
+export function evaluateSolanaCandidateDiagnostics(
   tokens: SolanaTokenMarket[],
   safetyEvidence: SafetyEvidence[],
   btcHourlyChangePercent: number | null,
   marketDataFresh: boolean
-): ValidatedCandidate[] {
+): CandidateEvaluation[] {
   const safetyByAddress = new Map(
     safetyEvidence.map((item) => [item.report.address, item])
   );
 
-  return tokens.map((token): ValidatedCandidate | null => {
+  return tokens.map((token): CandidateEvaluation => {
     const evidence = safetyByAddress.get(token.address);
-    const safety = evidence?.report;
+    const safety = evidence?.report ?? null;
     const trendPass = token.change1hPercent === null || token.change5mPercent === null
       ? null
       : token.change1hPercent > 0 && token.change5mPercent > 0;
@@ -47,7 +55,15 @@ export function evaluateSolanaCandidates(
       marketDataFresh: marketDataFresh && Boolean(evidence) && !evidence?.stale
     });
 
-    if (!safety || !validation.approved) return null;
+    if (!safety || !validation.approved) {
+      return {
+        token,
+        safety,
+        validation,
+        positionPercent: null,
+        safetyReportStale: evidence?.stale ?? false
+      };
+    }
 
     const strongMomentum =
       (token.change1hPercent ?? 0) >= 5 &&
@@ -59,7 +75,31 @@ export function evaluateSolanaCandidates(
       token,
       safety,
       validation,
-      positionPercent
+      positionPercent,
+      safetyReportStale: evidence?.stale ?? false
     };
-  }).filter((candidate): candidate is ValidatedCandidate => candidate !== null);
+  });
+}
+
+export function evaluateSolanaCandidates(
+  tokens: SolanaTokenMarket[],
+  safetyEvidence: SafetyEvidence[],
+  btcHourlyChangePercent: number | null,
+  marketDataFresh: boolean
+): ValidatedCandidate[] {
+  return evaluateSolanaCandidateDiagnostics(
+    tokens,
+    safetyEvidence,
+    btcHourlyChangePercent,
+    marketDataFresh
+  ).filter((item): item is CandidateEvaluation & {
+    safety: SolanaTokenSafety;
+    positionPercent: 2.5 | 4 | 5 | 8;
+  } => item.validation.approved && item.safety !== null && item.positionPercent !== null)
+    .map((item) => ({
+      token: item.token,
+      safety: item.safety,
+      validation: item.validation,
+      positionPercent: item.positionPercent
+    }));
 }
