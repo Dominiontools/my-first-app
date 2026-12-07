@@ -109,6 +109,7 @@ type CacheBinding = {
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
 };
 export interface MarketEnv {
+  DB?: D1Database;
   CACHE?: CacheBinding;
 }
 async function cached<T> (
@@ -119,19 +120,65 @@ async function cached<T> (
   load: () => Promise<T>
 ): Promise<CachedPayload<T>> {
   const cacheKey = `market:v1:${key}`;
-  const previous = env.CACHE
-    ? await env.CACHE.get<CachedPayload<T>>(cacheKey, "json")
-    : null;
+  let cacheRowId: number | null = null;
+  let previous: { data: T; cachedAt: string } | null = null;
+
+  // Keep market snapshots in D1 so the one-minute scanner does not exhaust
+  // the free KV daily write allowance. KV remains a compatibility fallback.
+  if (env.DB) {
+    try {
+      const row = await env.DB.prepare(
+        "SELECT id, details_json FROM agent_events WHERE agent_id = 'market-cache' AND event_type = 'CACHE_SNAPSHOT' AND symbol = ? ORDER BY id DESC LIMIT 1"
+      ).bind(key).first<{ id: number; details_json: string }>();
+      if (row) {
+        cacheRowId = row.id;
+        const parsed = JSON.parse(row.details_json) as { data?: T; cachedAt?: string };
+        if (parsed.data !== undefined && typeof parsed.cachedAt === "string") {
+          previous = { data: parsed.data, cachedAt: parsed.cachedAt };
+        }
+      }
+    } catch {
+      // A cache read failure must not stop live market data from loading.
+    }
+  } else if (env.CACHE) {
+    try {
+      previous = await env.CACHE.get<{ data: T; cachedAt: string }>(cacheKey, "json");
+    } catch {
+      // KV is optional; continue with a live source request.
+    }
+  }
+
   if (previous && Date.now() - Date.parse(previous.cachedAt) < ttlSeconds * 1000) {
     return { data: previous.data, cachedAt: previous.cachedAt, stale: false, source };
   }
+
   try {
     const data = await load();
     const cachedAt = new Date().toISOString();
-    if (env.CACHE) {
-      await env.CACHE.put(cacheKey, JSON.stringify({ data, cachedAt }), {
-        expirationTtl: Math.max(ttlSeconds * 4, 600)
-      });
+    const payload = JSON.stringify({ data, cachedAt });
+    if (env.DB) {
+      try {
+        if (cacheRowId !== null) {
+          await env.DB.prepare(
+            "UPDATE agent_events SET details_json = ?, decision = 'CACHED', created_at = CURRENT_TIMESTAMP WHERE id = ?"
+          ).bind(payload, cacheRowId).run();
+        } else {
+          await env.DB.prepare(
+            "INSERT INTO agent_events (agent_id, event_type, symbol, decision, details_json) VALUES ('market-cache', 'CACHE_SNAPSHOT', ?, 'CACHED', ?)"
+          ).bind(key, payload).run();
+        }
+      } catch {
+        // Cache persistence is best-effort; never mark fresh data stale because
+        // a storage write failed or a free-tier quota was reached.
+      }
+    } else if (env.CACHE) {
+      try {
+        await env.CACHE.put(cacheKey, payload, {
+          expirationTtl: Math.max(ttlSeconds * 4, 600)
+        });
+      } catch {
+        // Live data remains usable when optional cache storage is unavailable.
+      }
     }
     return { data, cachedAt, stale: false, source };
   } catch (error) {
