@@ -3,6 +3,7 @@ export interface CachedPayload<T> {
   cachedAt: string;
   stale: boolean;
   source: string;
+  lastError?: string;
 }
 interface KrakenTicker {
   c: [string, string];
@@ -134,8 +135,9 @@ async function cached<T> (
     }
     return { data, cachedAt, stale: false, source };
   } catch (error) {
+    const lastError = error instanceof Error ? error.message : "Unknown market-data fetch error";
     if (previous) {
-      return { data: previous.data, cachedAt: previous.cachedAt, stale: true, source };
+      return { data: previous.data, cachedAt: previous.cachedAt, stale: true, source, lastError };
     }
     throw error;
   }
