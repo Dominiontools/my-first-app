@@ -49,6 +49,15 @@ async function getLastWalletScan(db: D1Database): Promise<WalletWatchResult | nu
   }
 }
 
+function selectRotatingTokens<T>(tokens: T[], limit: number): T[] {
+  if (tokens.length <= limit) return tokens.slice(0, limit);
+  const start = (Math.floor(Date.now() / 60_000) * limit) % tokens.length;
+  return Array.from(
+    { length: Math.min(limit, tokens.length) },
+    (_, index) => tokens[(start + index) % tokens.length]
+  );
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -155,7 +164,7 @@ export default {
         const major = majorResult.status === "fulfilled" ? majorResult.value : null;
         const solana = solanaResult.status === "fulfilled" ? solanaResult.value : null;
         const safetyResults = await Promise.allSettled(
-          (solana?.data ?? []).slice(0, 3).map((token) => getSolanaTokenSafety(env, token.address))
+          selectRotatingTokens(solana?.data ?? [], 3).map((token) => getSolanaTokenSafety(env, token.address))
         );
         const safetyEvidence = safetyResults
           .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof getSolanaTokenSafety>>> =>
@@ -547,7 +556,7 @@ export default {
           }
         }
         const safetyResults = await Promise.allSettled(
-          solana.data.slice(0, 3).map((token) => getSolanaTokenSafety(env, token.address))
+          selectRotatingTokens(solana.data, 3).map((token) => getSolanaTokenSafety(env, token.address))
         );
         const safetyEvidence = safetyResults
           .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof getSolanaTokenSafety>>> =>
