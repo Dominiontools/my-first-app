@@ -79,7 +79,7 @@ export interface MajorMarket {
   volume24hUsd: number;
   marketCapUsd: number | null;
   updatedAt: string;
-  source: "Kraken / Coinbase public spot APIs" as const;
+  source: "Kraken / Coinbase public spot APIs";
 }
 export interface SolanaTokenMarket {
   chain: "solana";
