@@ -407,14 +407,37 @@ async function getDexScreenerLatestTokens(): Promise<SolanaTokenMarket[]> {
 export async function getLatestSolanaTokens (env: MarketEnv): Promise<CachedPayload<SolanaTokenMarket[]>> {
   return cached (env, "solana:geckoterminal-new-pools", 60, "GeckoTerminal / DexScreener public DEX APIs", async () => {
     try {
-    const response = await fetchJson<GeckoNewPoolsResponse> (
-      "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?include=base_token,quote_token,dex",
-      { accept: "application/json;version=20230203" }
-    );
-    const included = new Map((response.included ?? []).map((item) => [item.id, item]));
+    const accept = { accept: "application/json;version=20230203" };
+    const [newPoolsResult, topPoolsResult, trendingPoolsResult] = await Promise.allSettled([
+      fetchJson<GeckoNewPoolsResponse>(
+        "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?include=base_token,quote_token,dex&page=1",
+        accept
+      ),
+      fetchJson<GeckoNewPoolsResponse>(
+        "https://api.geckoterminal.com/api/v2/networks/solana/pools?include=base_token,quote_token,dex&sort=h24_volume_usd_desc&page=1",
+        accept
+      ),
+      fetchJson<GeckoNewPoolsResponse>(
+        "https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?include=base_token,quote_token,dex&duration=5m&page=1",
+        accept
+      )
+    ]);
+    const feeds = [newPoolsResult, topPoolsResult, trendingPoolsResult]
+      .filter((result): result is PromiseFulfilledResult<GeckoNewPoolsResponse> =>
+        result.status === "fulfilled"
+      )
+      .map((result) => result.value);
+    if (feeds.length === 0) {
+      const failures = [newPoolsResult, topPoolsResult, trendingPoolsResult]
+        .filter((result): result is PromiseRejectedResult => result.status === "rejected")
+        .map((result) => result.reason instanceof Error ? result.reason.message : "unknown feed error");
+      throw new Error(`All GeckoTerminal Solana feeds failed: ${failures.join("; ")}`);
+    }
+    const pools = feeds.flatMap((feed) => feed.data ?? []);
+    const included = new Map(feeds.flatMap((feed) => feed.included ?? []).map((item) => [item.id, item]));
     const stableSymbols = new Set(["SOL", "WSOL", "USDC", "USDT", "USDS", "USD"]);
     const tokensByAddress = new Map<string, SolanaTokenMarket>();
-    for (const pool of response.data ?? []) {
+    for (const pool of pools) {
       const attributes = pool.attributes;
       const baseId = pool.relationships?.base_token?.data?.id;
       const quoteId = pool.relationships?.quote_token?.data?.id;
@@ -426,13 +449,22 @@ export async function getLatestSolanaTokens (env: MarketEnv): Promise<CachedPayl
         continue;
       }
       const baseIsQuoteAsset = stableSymbols.has(baseAttrs.symbol.toUpperCase());
+      const quoteIsQuoteAsset = stableSymbols.has(quoteAttrs.symbol.toUpperCase());
+      if (baseIsQuoteAsset && quoteIsQuoteAsset) continue;
       const token = baseIsQuoteAsset ? quoteAttrs : baseAttrs;
       const isBaseToken = !baseIsQuoteAsset;
       const address = token.address ?? "";
-      if (!address || !token.symbol) continue;
+      if (!address || !token.symbol || stableSymbols.has(token.symbol.toUpperCase())) continue;
       const createdAt = attributes.pool_created_at ? Date.parse(attributes.pool_created_at) : null;
       const previous = tokensByAddress.get(address);
-      if (previous?.pairCreatedAt && createdAt && previous.pairCreatedAt > createdAt) continue;
+      const poolLiquidity = numberOrNull(attributes.reserve_in_usd) ?? 0;
+      const poolVolume = numberOrNull(volume.h24) ?? 0;
+      if (previous) {
+        const previousLiquidity = previous.liquidityUsd ?? 0;
+        const previousVolume = previous.volume24hUsd ?? 0;
+        if (previousLiquidity > poolLiquidity ||
+          (previousLiquidity === poolLiquidity && previousVolume >= poolVolume)) continue;
+      }
       const dexId = pool.relationships?.dex?.data?.id;
       const dexName = dexId ? included.get(dexId)?.attributes?.name ?? dexId : null;
       const priceChange = attributes.price_change_percentage ?? {};
