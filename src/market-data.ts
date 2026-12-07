@@ -500,7 +500,10 @@ export async function getLatestSolanaTokens (env: MarketEnv): Promise<CachedPayl
         icon: token.image_url ?? null
       });
     }
-    const geckoTokens = Array.from(tokensByAddress.values());
+    const geckoTokens = Array.from(tokensByAddress.values()).sort((a, b) =>
+      (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0) ||
+      (b.volume24hUsd ?? 0) - (a.volume24hUsd ?? 0)
+    );
 
     // Enrich GeckoTerminal's new-pool feed with DexScreener pair data.
     // GeckoTerminal can omit liquidity or short-interval momentum on new pools;
