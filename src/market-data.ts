@@ -79,7 +79,7 @@ export interface MajorMarket {
   volume24hUsd: number;
   marketCapUsd: number | null;
   updatedAt: string;
-  source: "Kraken / Coinbase public spot APIs";
+  source: "Kraken / Coinbase public spot APIs" as const;
 }
 export interface SolanaTokenMarket {
   chain: "solana";
@@ -196,7 +196,7 @@ async function getCoinbaseMajorMarkets(): Promise<MajorMarket[]> {
       volume24hUsd: Number(day.volume) * priceUsd,
       marketCapUsd: null,
       updatedAt: ticker.time,
-      source: "Kraken / Coinbase public spot APIs"
+      source: "Kraken / Coinbase public spot APIs" as const
     };
   }).filter((market) =>
     Number.isFinite(market.priceUsd) && market.priceUsd > 0 &&
@@ -250,7 +250,7 @@ export async function getMajorMarkets (env: MarketEnv): Promise<CachedPayload<Ma
           volume24hUsd: volumeBase * priceUsd,
           marketCapUsd: null,
           updatedAt: new Date().toISOString(),
-          source: "Kraken / Coinbase public spot APIs"
+          source: "Kraken / Coinbase public spot APIs" as const
         };
       }).filter((market): market is MajorMarket =>
         market !== null && Number.isFinite(market.priceUsd) && market.priceUsd > 0
