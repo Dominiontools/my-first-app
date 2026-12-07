@@ -543,6 +543,7 @@ export default {
         const closedTokens = new Set<string>();
         let closedByStopLoss = 0;
         let openedTrade: string | null = null;
+        let existingPaperOpenCount = 0;
 
         if (env.DB) {
           const existingTrades = await readPaperTrades(env.DB, 250);
@@ -561,7 +562,7 @@ export default {
             const currentPrice = trade.chain === "solana"
               ? openTokenPrices[trade.token_address ?? ""] ??
                 (!solana.stale ? solana.data.find((token) => token.address === trade.token_address)?.priceUsd ?? null : null)
-              : major.data.find((market) => market.symbol === trade.symbol)?.priceUsd ?? null;
+              : (!major.stale ? major.data.find((market) => market.symbol === trade.symbol)?.priceUsd ?? null : null);
             if (currentPrice !== null && stopLossTriggered(
               trade.entry_price,
               currentPrice,
@@ -585,6 +586,7 @@ export default {
           const openCount = existingTrades.filter((item) =>
             item.status === "OPEN" && !closedTokens.has(item.token_address ?? "")
           ).length;
+          existingPaperOpenCount = openCount;
           const nextCandidate = candidates.find((candidate) =>
             !existingTrades.some((trade) =>
               trade.status === "OPEN" && trade.token_address === candidate.token.address
@@ -630,7 +632,11 @@ export default {
           openedTrade,
           marketStatus,
           paperTradingOnly: true,
-          paperEntryGate: candidates.length > 0 ? "OPEN" : "CLOSED"
+          paperEntryGate: candidates.length > 0 &&
+            existingPaperOpenCount < RISK_RULES.maximumOpenPaperPositions &&
+            RISK_RULES.maximumNewPaperTradesPerScan > 0
+              ? "OPEN"
+              : "CLOSED"
         };
         if (env.CACHE) {
           await env.CACHE.put("system:last-scan", JSON.stringify(snapshot), {
