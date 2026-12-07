@@ -468,8 +468,51 @@ export async function getLatestSolanaTokens (env: MarketEnv): Promise<CachedPayl
         icon: token.image_url ?? null
       });
     }
-    return Array.from(tokensByAddress.values())
-      .sort((a, b) => (b.pairCreatedAt ?? 0) - (a.pairCreatedAt ?? 0));
+    const geckoTokens = Array.from(tokensByAddress.values());
+
+    // Enrich GeckoTerminal's new-pool feed with DexScreener pair data.
+    // GeckoTerminal can omit liquidity or short-interval momentum on new pools;
+    // missing values must remain missing if the secondary feed also lacks them.
+    try {
+      const addresses = geckoTokens.map((token) => token.address).slice(0, 30);
+      const dexPairs = await fetchJson<DexScreenerPair[]>(
+        `https://api.dexscreener.com/tokens/v1/solana/${addresses.join(",")}`
+      );
+      const bestPairs = new Map<string, DexScreenerPair>();
+      for (const pair of dexPairs) {
+        const address = pair.chainId === "solana" ? pair.baseToken?.address : undefined;
+        if (!address || !tokensByAddress.has(address)) continue;
+        const previous = bestPairs.get(address);
+        if (!previous || (pair.liquidity?.usd ?? 0) > (previous.liquidity?.usd ?? 0)) {
+          bestPairs.set(address, pair);
+        }
+      }
+      for (const token of geckoTokens) {
+        const pair = bestPairs.get(token.address);
+        if (!pair) continue;
+        if (numberOrNull(pair.priceUsd) !== null) token.priceUsd = numberOrNull(pair.priceUsd);
+        if (numberOrNull(pair.priceChange?.m5) !== null) token.change5mPercent = numberOrNull(pair.priceChange?.m5);
+        if (numberOrNull(pair.priceChange?.h1) !== null) token.change1hPercent = numberOrNull(pair.priceChange?.h1);
+        if (numberOrNull(pair.priceChange?.h24) !== null) token.change24hPercent = numberOrNull(pair.priceChange?.h24);
+        if (numberOrNull(pair.volume?.h24) !== null) token.volume24hUsd = numberOrNull(pair.volume?.h24);
+        if (numberOrNull(pair.liquidity?.usd) !== null) token.liquidityUsd = numberOrNull(pair.liquidity?.usd);
+        if (numberOrNull(pair.marketCap) !== null) token.marketCapUsd = numberOrNull(pair.marketCap);
+        if (numberOrNull(pair.fdv) !== null) token.fdvUsd = numberOrNull(pair.fdv);
+        if (numberOrNull(pair.txns?.h24?.buys) !== null) token.buys24h = numberOrNull(pair.txns?.h24?.buys);
+        if (numberOrNull(pair.txns?.h24?.sells) !== null) token.sells24h = numberOrNull(pair.txns?.h24?.sells);
+        token.dex = pair.dexId ?? token.dex;
+        token.pairAddress = pair.pairAddress ?? token.pairAddress;
+        token.pairUrl = pair.url ?? token.pairUrl;
+        token.pairCreatedAt = pair.pairCreatedAt ?? token.pairCreatedAt;
+      }
+    } catch {
+      // Keep the GeckoTerminal snapshot; unavailable enrichment is not a pass.
+    }
+
+    return geckoTokens.sort((a, b) =>
+      (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0) ||
+      (b.volume24hUsd ?? 0) - (a.volume24hUsd ?? 0)
+    );
     } catch (geckoError) {
       try {
         return await getDexScreenerLatestTokens();
