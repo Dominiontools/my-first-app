@@ -71,10 +71,18 @@ async function solanaRpc<T>(
   preferredEndpoint?: string
 ): Promise<T> {
   const failures: string[] = [];
-  const endpoints = preferredEndpoint
-    ? [preferredEndpoint, ...SOLANA_RPCS.filter((endpoint) => endpoint !== preferredEndpoint)]
+  let configuredEndpoint: string | undefined;
+  if (preferredEndpoint) {
+    try {
+      if (new URL(preferredEndpoint).protocol === "https:") configuredEndpoint = preferredEndpoint;
+    } catch {
+      // Ignore a malformed optional endpoint and retain the public RPC fallbacks.
+    }
+  }
+  const endpoints = configuredEndpoint
+    ? [configuredEndpoint, ...SOLANA_RPCS.filter((endpoint) => endpoint !== configuredEndpoint)]
     : SOLANA_RPCS;
-  const startIndex = preferredEndpoint ? 0 : rpcStartIndex++ % endpoints.length;
+  const startIndex = configuredEndpoint ? 0 : rpcStartIndex++ % endpoints.length;
   for (let attempt = 0; attempt < endpoints.length; attempt += 1) {
     const endpoint = endpoints[(startIndex + attempt) % endpoints.length];
     const host = new URL(endpoint).host;
