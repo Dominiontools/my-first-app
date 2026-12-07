@@ -54,6 +54,7 @@ export interface EntryRiskInput {
   fiveMinuteMomentumPercent: number | null;
   trendPass: boolean | null;
   marketDataFresh: boolean;
+  safetyDataFresh?: boolean | null;
 }
 
 export interface EntryRiskResult {
@@ -68,6 +69,8 @@ export function validatePaperEntry(input: EntryRiskInput): EntryRiskResult {
   const missingEvidence: string[] = [];
 
   if (!input.marketDataFresh) reasons.push("Market data is stale.");
+  if (input.safetyDataFresh === false) reasons.push("Token safety report is stale.");
+  else if (input.safetyDataFresh === null) missingEvidence.push("A current token safety report is unavailable.");
   if (input.priceUsd === null || !Number.isFinite(input.priceUsd) || input.priceUsd <= 0) {
     missingEvidence.push("A valid current token price is required.");
   }
