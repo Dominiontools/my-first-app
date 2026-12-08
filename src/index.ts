@@ -37,6 +37,47 @@ const json = (data: unknown, status = 200) =>
     }
   });
 
+interface ApiCacheEnvelope<T> {
+  cachedAt: number;
+  data: T;
+}
+
+async function readThroughApiCache<T>(
+  env: Env,
+  key: string,
+  ttlSeconds: number,
+  load: () => Promise<T>
+): Promise<{ data: T; stale: boolean }> {
+  const cacheKey = `api:v1:${key}`;
+  let previous: ApiCacheEnvelope<T> | null = null;
+  if (env.CACHE) {
+    try {
+      previous = await env.CACHE.get<ApiCacheEnvelope<T>>(cacheKey, "json");
+      if (previous && Date.now() - previous.cachedAt < ttlSeconds * 1000) {
+        return { data: previous.data, stale: false };
+      }
+    } catch {
+      // A cache read failure must not prevent a direct D1 read.
+    }
+  }
+  try {
+    const data = await load();
+    if (env.CACHE) {
+      try {
+        await env.CACHE.put(cacheKey, JSON.stringify({ cachedAt: Date.now(), data }), {
+          expirationTtl: Math.max(ttlSeconds * 24, 3600)
+        });
+      } catch {
+        // API cache is best-effort; successful D1 reads remain authoritative.
+      }
+    }
+    return { data, stale: false };
+  } catch (error) {
+    if (previous) return { data: previous.data, stale: true };
+    throw error;
+  }
+}
+
 async function getLastWalletScan(db: D1Database): Promise<WalletWatchResult | null> {
   // A dedicated fixed-ID snapshot avoids scanning the growing event history
   // whenever the dashboard checks wallet-monitor health.
@@ -128,10 +169,18 @@ export default {
       if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
       try {
         const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? "60") || 60));
-        const result = await env.DB.prepare(
-          "SELECT id, agent_id, event_type, symbol, decision, details_json, created_at FROM agent_events WHERE id > 0 AND agent_id != 'market-cache' ORDER BY id DESC LIMIT ?"
-        ).bind(limit).all();
-        return json({ count: result.results?.length ?? 0, events: result.results ?? [] });
+        const cached = await readThroughApiCache(env, `agent-events:${limit}`, 55, async () => {
+          const result = await env.DB!.prepare(
+            "SELECT id, agent_id, event_type, symbol, decision, details_json, created_at FROM agent_events WHERE id > 0 AND agent_id != 'market-cache' ORDER BY id DESC LIMIT ?"
+          ).bind(limit).all();
+          return result.results ?? [];
+        });
+        return json({
+          count: cached.data.length,
+          events: cached.data,
+          stale: cached.stale,
+          source: cached.stale ? "cached-last-known-events" : "database"
+        });
       } catch (error) {
         return json({
           error: "Agent activity could not be loaded.",
@@ -320,19 +369,22 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/paper/portfolio") {
       if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
       try {
-        const portfolio = await readPortfolio(env.DB);
-        const open = await env.DB.prepare(
-          "SELECT COUNT(*) AS count FROM paper_trades WHERE status = 'OPEN'"
-        ).first<{ count: number }>();
-        const closed = await env.DB.prepare(
-          "SELECT COUNT(*) AS count FROM paper_trades WHERE status = 'CLOSED'"
-        ).first<{ count: number }>();
-        return json({
-          mode: "paper_only",
-          portfolio,
-          openTrades: open?.count ?? 0,
-          closedTrades: closed?.count ?? 0
+        const cached = await readThroughApiCache(env, "paper-portfolio", 55, async () => {
+          const portfolio = await readPortfolio(env.DB!);
+          const open = await env.DB!.prepare(
+            "SELECT COUNT(*) AS count FROM paper_trades WHERE status = 'OPEN'"
+          ).first<{ count: number }>();
+          const closed = await env.DB!.prepare(
+            "SELECT COUNT(*) AS count FROM paper_trades WHERE status = 'CLOSED'"
+          ).first<{ count: number }>();
+          return {
+            mode: "paper_only" as const,
+            portfolio,
+            openTrades: open?.count ?? 0,
+            closedTrades: closed?.count ?? 0
+          };
         });
+        return json({ ...cached.data, stale: cached.stale, source: cached.stale ? "cached-last-known-portfolio" : "database" });
       } catch (error) {
         return json({
           error: "Paper portfolio could not be loaded.",
