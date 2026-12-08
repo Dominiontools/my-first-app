@@ -22,7 +22,7 @@ export interface AgentHandoffInput {
   walletWatch: WalletWatchResult;
   watchlistWallets: number;
   btcHourlyChangePercent: number | null;
-  marketStatus: { ok: boolean; staleSources: string[]; errors: Record<string, string | null> };
+  marketStatus: { ok: boolean; staleSources: string[] };
   openPositions: number;
   closedByStopLoss: number;
   openedTrade: string | null;
