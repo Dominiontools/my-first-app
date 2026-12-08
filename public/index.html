@@ -97,8 +97,8 @@ function renderSystem(health,markets,wallet,agents){const root=el("system");root
 function renderTerminal(health,markets,wallet,agents,report){const lines=[];lines.push("[SYSTEM] "+(health?.ok?"Worker online":"Worker unavailable"));lines.push("[AGENTS] "+(agents?.agents?.length||0)+" agents reported");lines.push("[MARKET] "+(markets?.status?.ok?"All required feeds fresh":"One or more feeds stale or partial"));lines.push("[WALLET] "+(wallet?.feedHealthy?"RPC monitor healthy":"RPC monitor degraded")+(wallet?.lastScan?.errors?.length?" — "+wallet.lastScan.errors[0]:""));lines.push("[GATE] "+(agents?.paperEntryGate||"UNKNOWN")+" · no trade is forced through validation");lines.push("[PAPER] "+(report?report.closedTradeCount+" closed · "+report.openTradeCount+" open":"report unavailable"));el("terminal").textContent=lines.join("\n");}
 function renderActivity(payload){
  const root=el("agent-activity");root.replaceChildren();
- const events=payload?.events||[];
- el("activity-count").textContent=events.length+" recorded events";
+ const events=[...(payload?.events||[])].reverse();
+ el("activity-count").textContent=events.length+" recorded handoff events";
  if(!events.length){const empty=document.createElement("div");empty.className="muted";empty.textContent="No scheduled agent events have been recorded yet. Check that the Cloudflare Cron trigger is running.";root.append(empty);return;}
  events.forEach(event=>{
   const item=document.createElement("div");item.className="activity-item";
@@ -109,10 +109,12 @@ function renderActivity(payload){
   const decision=document.createElement("div");decision.className="activity-decision";decision.textContent=event.decision||"RECORDED";
   const detail=document.createElement("div");detail.className="activity-detail";
   let data={};try{data=JSON.parse(event.details_json||"{}")}catch{}
-  const summary=data.reason||data.note||data.error||(data.approved!==undefined?(data.approved+" approved · "+(data.evaluated??"")+" evaluated"):data.discoveredProfiles!==undefined?(data.discoveredProfiles+" profiles · "+(data.safetyCandidates??0)+" sent for safety checks"):data.reports!==undefined?(data.reports+" reports received"):data.minimumLiquidityUsd!==undefined?("Minimum liquidity "+money(data.minimumLiquidityUsd)):data.openedTrade?("Paper order "+data.openedTrade):"Decision and supporting evidence recorded");
-  detail.textContent=String(summary);
+  const output=data.output||data;const link=data.handoff||{};
+  const summary=output.reason||output.note||output.error||(output.approved!==undefined?(output.approved+" approved · "+(output.evaluated??"")+" evaluated"):output.discoveredProfiles!==undefined?(output.discoveredProfiles+" profiles · "+(output.selectedSafetyCandidates?.length??0)+" forwarded to safety checks"):output.reports!==undefined?(output.reports.length+" reports received"):output.minimumLiquidityUsd!==undefined?("Minimum liquidity "+money(output.minimumLiquidityUsd)):output.openedTrade?("Paper order "+output.openedTrade):output.closedByStopLoss!==undefined?("Positions checked · "+output.closedByStopLoss+" stop-loss exits"): "Evidence package recorded");
+  detail.textContent=(link.receivedFrom?"Input received from "+link.receivedFrom+" · ":"")+String(summary);
   item.append(top,decision,detail);root.append(item);
  });
+ root.scrollTop=root.scrollHeight;
 }
 async function refreshActivity(){
  try{const data=await get("/api/agents/events?limit=60");renderActivity(data);}
