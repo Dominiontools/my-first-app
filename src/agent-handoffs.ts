@@ -52,13 +52,13 @@ function handoff(
         from: agent,
         to: "next-stage",
         receivedMessageId: previous
-          ? `${scanId}:${previous.agent}`
+          ? String((previous.details.handoff as { messageId?: string }).messageId ?? `${scanId}:${previous.agent}`)
           : null,
         receivedFrom: previous?.agent ?? "market-data-sources",
         status: "DELIVERED",
         timestamp: new Date().toISOString()
       },
-      input: previous?.details ?? {
+      input: previous ? previous.details.output as MessagePayload : {
         source: "live-market-and-wallet-connectors",
         marketFeedHealthy: payload.marketFeedHealthy ?? null
       },
