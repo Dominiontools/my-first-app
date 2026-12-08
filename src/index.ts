@@ -38,8 +38,10 @@ const json = (data: unknown, status = 200) =>
   });
 
 async function getLastWalletScan(db: D1Database): Promise<WalletWatchResult | null> {
+  // A dedicated fixed-ID snapshot avoids scanning the growing event history
+  // whenever the dashboard checks wallet-monitor health.
   const row = await db.prepare(
-    "SELECT details_json FROM agent_events WHERE agent_id = 'scanner' AND event_type = 'SCHEDULED_SCAN' ORDER BY id DESC LIMIT 1"
+    "SELECT details_json FROM agent_events WHERE id = -4 AND agent_id = 'scanner' AND event_type = 'LATEST_WALLET_SCAN' LIMIT 1"
   ).first<{ details_json: string | null }>();
   if (!row?.details_json) return null;
   try {
@@ -731,6 +733,9 @@ export default {
             safetyReports:safetyEvidence.length,walletWatch:walletWatchResult,approvedCandidates:candidates.length,
             closedByStopLoss,openedTrade,marketStatus,paperTradingOnly:true,paperEntryGate:paperEntryEligible ? "OPEN" : "CLOSED"
           })));
+          statements.push(env.DB.prepare(
+            "INSERT INTO agent_events (id,agent_id,event_type,decision,details_json) VALUES (-4,'scanner','LATEST_WALLET_SCAN','SNAPSHOT',?) ON CONFLICT(id) DO UPDATE SET decision = 'SNAPSHOT', details_json = excluded.details_json, created_at = CURRENT_TIMESTAMP"
+          ).bind(JSON.stringify({ walletWatch: walletWatchResult })));
           await env.DB.batch(statements);
         }
       } catch (error) {
