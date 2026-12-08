@@ -112,6 +112,11 @@ export interface MarketEnv {
   DB?: D1Database;
   CACHE?: CacheBinding;
 }
+const D1_CACHE_ROW_IDS: Record<string, number> = {
+  "majors:kraken-coinbase": -2,
+  "solana:geckoterminal-new-pools": -3
+};
+
 async function cached<T> (
   env: MarketEnv,
   key: string,
@@ -120,18 +125,17 @@ async function cached<T> (
   load: () => Promise<T>
 ): Promise<CachedPayload<T>> {
   const cacheKey = `market:v1:${key}`;
-  let cacheRowId: number | null = null;
+  const cacheRowId = D1_CACHE_ROW_IDS[key] ?? null;
   let previous: { data: T; cachedAt: string } | null = null;
 
-  // Keep market snapshots in D1 so the one-minute scanner does not exhaust
-  // the free KV daily write allowance. KV remains a compatibility fallback.
-  if (env.DB) {
+  // Read a fixed negative-ID D1 slot by primary key. Searching the growing
+  // agent event history every minute exhausts the free D1 row-read allowance.
+  if (env.DB && cacheRowId !== null) {
     try {
       const row = await env.DB.prepare(
-        "SELECT id, details_json FROM agent_events WHERE agent_id = 'market-cache' AND event_type = 'CACHE_SNAPSHOT' AND symbol = ? ORDER BY id DESC LIMIT 1"
-      ).bind(key).first<{ id: number; details_json: string }>();
+        "SELECT details_json FROM agent_events WHERE id = ? AND agent_id = 'market-cache' AND event_type = 'CACHE_SNAPSHOT' LIMIT 1"
+      ).bind(cacheRowId).first<{ details_json: string }>();
       if (row) {
-        cacheRowId = row.id;
         const parsed = JSON.parse(row.details_json) as { data?: T; cachedAt?: string };
         if (parsed.data !== undefined && typeof parsed.cachedAt === "string") {
           previous = { data: parsed.data, cachedAt: parsed.cachedAt };
@@ -142,8 +146,7 @@ async function cached<T> (
     }
   }
 
-  // Reuse the old KV snapshot during the one-time migration to D1, or if
-  // the D1 cache row is unavailable. KV reads do not consume the write quota.
+  // KV reads are a compatibility fallback and do not consume the write quota.
   if (!previous && env.CACHE) {
     try {
       previous = await env.CACHE.get<{ data: T; cachedAt: string }>(cacheKey, "json");
@@ -160,17 +163,11 @@ async function cached<T> (
     const data = await load();
     const cachedAt = new Date().toISOString();
     const payload = JSON.stringify({ data, cachedAt });
-    if (env.DB) {
+    if (env.DB && cacheRowId !== null) {
       try {
-        if (cacheRowId !== null) {
-          await env.DB.prepare(
-            "UPDATE agent_events SET details_json = ?, decision = 'CACHED', created_at = CURRENT_TIMESTAMP WHERE id = ?"
-          ).bind(payload, cacheRowId).run();
-        } else {
-          await env.DB.prepare(
-            "INSERT INTO agent_events (agent_id, event_type, symbol, decision, details_json) VALUES ('market-cache', 'CACHE_SNAPSHOT', ?, 'CACHED', ?)"
-          ).bind(key, payload).run();
-        }
+        await env.DB.prepare(
+          "INSERT INTO agent_events (id, agent_id, event_type, symbol, decision, details_json) VALUES (?, 'market-cache', 'CACHE_SNAPSHOT', ?, 'CACHED', ?) ON CONFLICT(id) DO UPDATE SET symbol = excluded.symbol, decision = 'CACHED', details_json = excluded.details_json, created_at = CURRENT_TIMESTAMP"
+        ).bind(cacheRowId, key, payload).run();
       } catch {
         // Cache persistence is best-effort; never mark fresh data stale because
         // a storage write failed or a free-tier quota was reached.
