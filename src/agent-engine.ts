@@ -17,6 +17,7 @@ export interface AgentRuntimeInput {
   openPaperPositions: number;
   safetyChecks?: SolanaTokenSafety[];
   approvedCandidatesCount: number;
+  paperEntriesPaused?: boolean;
 }
 export function evaluateAgents(input: AgentRuntimeInput): {
   agents: RuntimeAgent[];
@@ -38,6 +39,9 @@ export function evaluateAgents(input: AgentRuntimeInput): {
   const reasons: string[] = [];
   if (!input.databaseConfigured) {
     reasons.push("The D1 database is not configured; paper orders cannot be recorded.");
+  }
+  if (input.paperEntriesPaused) {
+    reasons.push("New paper entries are temporarily paused while the losing-trade history and open positions are audited.");
   }
   if (input.approvedCandidatesCount === 0) {
     reasons.push("No Solana candidate currently passes every configured paper-entry check.");
@@ -144,15 +148,19 @@ export function evaluateAgents(input: AgentRuntimeInput): {
       name: "Paper Execution Agent",
       status: !input.databaseConfigured
         ? "waiting_for_data"
-        : input.openPaperPositions >= 3
+        : input.paperEntriesPaused
+          ? "blocked"
+          : input.openPaperPositions >= 3
           ? "blocked"
           : input.approvedCandidatesCount > 0
             ? "ready"
             : "waiting_for_data",
       summary: !input.databaseConfigured
         ? "Waiting for the D1 database. Real-money execution is not implemented."
-        : input.openPaperPositions >= 3
-          ? "Paper execution is blocked because the three-position limit is full."
+        : input.paperEntriesPaused
+          ? "New paper entries are paused while the losing-trade history and open positions are audited. Existing positions remain monitored."
+          : input.openPaperPositions >= 3
+            ? "Paper execution is blocked because the three-position limit is full."
           : input.approvedCandidatesCount > 0
             ? "Paper simulator is ready for validated simulated entries only. Real-money execution is not implemented."
             : "Waiting for a fully validated candidate. Real-money execution is not implemented."
@@ -169,7 +177,7 @@ export function evaluateAgents(input: AgentRuntimeInput): {
   if (input.marketDataStale) reasons.unshift("One or more market-data sources are stale.");
   return {
     agents,
-    paperEntryGate: input.databaseConfigured && input.approvedCandidatesCount > 0 &&
+    paperEntryGate: input.databaseConfigured && !input.paperEntriesPaused && input.approvedCandidatesCount > 0 &&
       !input.marketDataStale && input.openPaperPositions < 3 ? "OPEN" : "CLOSED",
     reasons
   };
