@@ -1,3 +1,5 @@
+export const PAPER_ENTRIES_PAUSED = true;
+
 export type AgentStatus = "ready" | "waiting_for_data" | "disabled";
 
 export interface AgentDefinition {
