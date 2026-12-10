@@ -408,6 +408,38 @@ export default {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/paper/exits") {
+      if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
+      try {
+        const requestedLimit = Number(url.searchParams.get("limit") ?? "100");
+        const limit = Math.min(100, Math.max(1, Number.isFinite(requestedLimit) ? Math.trunc(requestedLimit) : 100));
+        const result = await env.DB.prepare(
+          "SELECT id, symbol, decision, details_json, created_at FROM agent_events WHERE agent_id = 'paper-execution' AND event_type = 'PAPER_SELL' ORDER BY id DESC LIMIT ?"
+        ).bind(limit).all();
+        const exits = (result.results ?? []).map((row) => {
+          let details: unknown = null;
+          try {
+            details = row.details_json ? JSON.parse(String(row.details_json)) : null;
+          } catch {
+            details = { parseError: "Exit metadata could not be decoded." };
+          }
+          return {
+            id: row.id,
+            symbol: row.symbol,
+            decision: row.decision,
+            details,
+            createdAt: row.created_at
+          };
+        });
+        return json({ mode: "paper_only", count: exits.length, exits });
+      } catch (error) {
+        return json({
+          error: "Paper exit history could not be loaded.",
+          detail: error instanceof Error ? error.message : "Unknown database error"
+        }, 500);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/reports") {
       if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
       try {
