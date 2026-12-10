@@ -1,4 +1,4 @@
-import { AGENTS, STRATEGY_DEFAULTS } from "./agents";
+import { AGENTS, PAPER_ENTRIES_PAUSED, STRATEGY_DEFAULTS } from "./agents";
 import { evaluateAgents } from "./agent-engine";
 import { createAgentHandoffs } from "./agent-handoffs";
 import {
@@ -272,8 +272,8 @@ export default {
             ...(solana?.stale ? [solana.source] : [])
           ],
           errors: {
-            majors: majorResult.status === "rejected" ? String(majorResult.reason) : null,
-            solana: solanaResult.status === "rejected" ? String(solanaResult.reason) : null
+            majors: major?.lastError ?? (majorResult.status === "rejected" ? String(majorResult.reason) : null),
+            solana: solana?.lastError ?? (solanaResult.status === "rejected" ? String(solanaResult.reason) : null)
           }
         };
         const btcHourlyChangePercent = major?.data.find((market) => market.symbol === "BTC")?.change1hPercent ?? null;
@@ -314,7 +314,8 @@ export default {
             walletWatchFeedHealthy,
             openPaperPositions,
             safetyChecks,
-            approvedCandidatesCount: approvedCandidates.length
+            approvedCandidatesCount: approvedCandidates.length,
+            paperEntriesPaused: PAPER_ENTRIES_PAUSED
           }),
           marketStatus,
           safetyChecks,
@@ -720,6 +721,7 @@ export default {
           );
 
           paperEntryEligible = Boolean(
+            !PAPER_ENTRIES_PAUSED &&
             nextCandidate &&
             openCount < RISK_RULES.maximumOpenPaperPositions &&
             RISK_RULES.maximumNewPaperTradesPerScan > 0
@@ -783,6 +785,7 @@ export default {
           ).bind(JSON.stringify({
             scheduledAt:scanTime,cron:controller.cron,majorMarkets:major.data.length,solanaProfiles:solana.data.length,
             safetyReports:safetyEvidence.length,walletWatch:walletWatchResult,approvedCandidates:candidates.length,
+            paperEntriesPaused:PAPER_ENTRIES_PAUSED,
             closedByStopLoss,openedTrade,marketStatus,paperTradingOnly:true,paperEntryGate:paperEntryEligible ? "OPEN" : "CLOSED"
           })));
           statements.push(env.DB.prepare(
